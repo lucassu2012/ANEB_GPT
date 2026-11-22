@@ -170,7 +170,7 @@ fun AppCompanionScreen(
                             Column {
                                 Text("短视频流媒体实时播放压测", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
                                 Text(
-                                    "真 H.264 视频播放 · 实时 ABR 清晰度/首帧/卡顿/速率/抖动",
+                                    "12 路 H.264 片源轮播 · 1s~30s 自动滑屏 · 实时 ABR/首帧/卡顿",
                                     fontSize = 9.5.sp,
                                     color = colors.muted,
                                     modifier = Modifier.padding(top = 2.dp),

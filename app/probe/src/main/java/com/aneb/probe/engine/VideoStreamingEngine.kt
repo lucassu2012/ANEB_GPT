@@ -36,6 +36,24 @@ class VideoStreamingEngine internal constructor(
 ) {
     constructor() : this(AnebClient(), AndroidMonotonicNanosClock)
 
+    enum class AutoSwipePreset(
+        val id: String,
+        val label: String,
+        val intervalMs: Long?,
+        val defaultDurationMs: Long,
+    ) {
+        MANUAL("manual", "手动", null, 30_000L),
+        EVERY_1S("1s", "1秒", 1_000L, 20_000L),
+        EVERY_3S("3s", "3秒", 3_000L, 30_000L),
+        EVERY_5S("5s", "5秒", 5_000L, 35_000L),
+        EVERY_10S("10s", "10秒", 10_000L, 45_000L),
+        EVERY_20S("20s", "20秒", 20_000L, 65_000L),
+        EVERY_30S("30s", "30秒", 30_000L, 95_000L),
+        ;
+
+        fun summaryLabel(): String = if (intervalMs == null) "仅手动切播" else "每 $label 自动上滑"
+    }
+
     enum class AbrTier(
         val id: String,
         val label: String,
@@ -70,7 +88,12 @@ class VideoStreamingEngine internal constructor(
         val maxBufferMs: Double = MAX_BUFFER_MS,
         val firstFrameMs: Double?,
         val latestSwipeTtffMs: Double?,
+        val avgSwipeTtffMs: Double? = null,
         val swipeCount: Int,
+        val autoSwipeCount: Int = 0,
+        val autoSwipeIntervalMs: Long? = null,
+        val nextAutoSwipeInMs: Long? = null,
+        val lastSwipeWasAuto: Boolean = false,
         val stallCount: Int,
         val totalStallMs: Long,
         val totalBytes: Long,
@@ -87,6 +110,9 @@ class VideoStreamingEngine internal constructor(
         val lossRate: Double,
         val firstFrameMs: Double?,
         val avgSwipeTtffMs: Double?,
+        val swipeCount: Int = 0,
+        val autoSwipeCount: Int = 0,
+        val autoSwipePresetLabel: String = AutoSwipePreset.MANUAL.summaryLabel(),
         val stallCount: Int,
         val totalStallMs: Long,
         val dominantTier: AbrTier,
@@ -95,7 +121,7 @@ class VideoStreamingEngine internal constructor(
     )
 
     /**
-     * 纯状态机内核（JVM 可单测）：按真实到达字节、瞬时带宽和耗时推进缓冲池、ABR 档位与卡顿计数。
+     * 纯状态机内核（JVM 可单测）：按真实到达字节、瞬时带宽和耗时推进缓冲池、ABR 档位、自动滑屏调度与卡顿计数。
      */
     class AbrBufferStateMachine(
         initialTier: AbrTier = AbrTier.HD_1080P,
@@ -112,20 +138,57 @@ class VideoStreamingEngine internal constructor(
             private set
         var swipeCount: Int = 0
             private set
+        var autoSwipeCount: Int = 0
+            private set
+        var lastSwipeWasAuto: Boolean = false
+            private set
         var stallCount: Int = 0
             private set
         var totalStallMs: Long = 0L
             private set
 
         private var chapterStartElapsedMs: Long = 0L
+        private var lastSwipeAnchorMs: Long = 0L
         private val swipeTtffs = ArrayList<Double>()
         private val tierTicks = mutableMapOf<AbrTier, Int>()
 
-        fun triggerSwipe(currentElapsedMs: Long) {
+        fun triggerSwipe(currentElapsedMs: Long, isAuto: Boolean = false) {
             swipeCount++
+            if (isAuto) autoSwipeCount++
+            lastSwipeWasAuto = isAuto
             bufferMs = 0.0
             chapterStartElapsedMs = currentElapsedMs
+            lastSwipeAnchorMs = currentElapsedMs
             state = PlaybackState.COLD_START
+        }
+
+        /**
+         * 当用户启用自动上滑节奏（1s/3s/5s/10s/20s/30s）时，按精确墙钟周期触发自动切视频；
+         * 距离压测收尾不足 500ms 时不再发起无效尾部切播。
+         */
+        fun maybeAutoSwipe(
+            elapsedMs: Long,
+            intervalMs: Long?,
+            plannedDurationMs: Long = Long.MAX_VALUE,
+        ): Boolean {
+            if (intervalMs == null || intervalMs <= 0L) return false
+            if (elapsedMs + TAIL_SWIPE_GUARD_MS >= plannedDurationMs) return false
+            if (elapsedMs - lastSwipeAnchorMs >= intervalMs) {
+                triggerSwipe(currentElapsedMs = elapsedMs, isAuto = true)
+                return true
+            }
+            return false
+        }
+
+        fun nextAutoSwipeInMs(
+            elapsedMs: Long,
+            intervalMs: Long?,
+            plannedDurationMs: Long = Long.MAX_VALUE,
+        ): Long? {
+            if (intervalMs == null || intervalMs <= 0L) return null
+            val nextAt = lastSwipeAnchorMs + intervalMs
+            if (nextAt + TAIL_SWIPE_GUARD_MS >= plannedDurationMs) return null
+            return (nextAt - elapsedMs).coerceAtLeast(0L)
         }
 
         fun step(deltaTimeMs: Double, deltaBytes: Long, liveMbps: Double?, elapsedMs: Long) {
@@ -202,18 +265,31 @@ class VideoStreamingEngine internal constructor(
     }
 
     private val swipeRequested = AtomicBoolean(false)
+    private val liveAutoSwipeIntervalMs = AtomicLong(0L)
+    @Volatile
+    private var liveAutoSwipePreset: AutoSwipePreset = AutoSwipePreset.EVERY_5S
 
-    /** 运行中由用户点击“模拟上滑切视频”触发真实冷启动重缓冲与首帧计时。 */
+    /** 运行中由用户点击“手动上滑切视频”触发即时冷启动重缓冲与首帧计时，并重置自动滑屏倒计时。 */
     fun requestSwipeNext() {
         swipeRequested.set(true)
+    }
+
+    /** 运行前或运行中实时切换自动上滑周期（手动 / 1s / 3s / 5s / 10s / 20s / 30s）。 */
+    fun setAutoSwipePreset(preset: AutoSwipePreset) {
+        liveAutoSwipePreset = preset
+        liveAutoSwipeIntervalMs.set(preset.intervalMs ?: 0L)
     }
 
     fun run(
         serverBase: String,
         runId: String,
-        durationMs: Long = DEFAULT_DURATION_MS,
+        autoSwipePreset: AutoSwipePreset = AutoSwipePreset.EVERY_5S,
+        durationMs: Long = autoSwipePreset.defaultDurationMs,
+        catalogSize: Int = DEFAULT_VIDEO_CATALOG_SIZE,
     ): Flow<LiveSnapshot> = channelFlow {
         swipeRequested.set(false)
+        setAutoSwipePreset(autoSwipePreset)
+        val safeCatalogSize = catalogSize.coerceAtLeast(1)
         val base = ReachabilityProbe.deriveE01Pair(serverBase.trim().trimEnd('/'))?.second
             ?: serverBase.trim().trimEnd('/')
         val totalBytes = AtomicLong(0L)
@@ -279,8 +355,11 @@ class VideoStreamingEngine internal constructor(
                 val elapsedMs = ((nowNs - startNs) / 1_000_000L).coerceAtLeast(0L)
                 if (elapsedMs >= durationMs) break
 
+                val curIntervalMs = liveAutoSwipeIntervalMs.get().takeIf { it > 0L }
                 if (swipeRequested.compareAndSet(true, false)) {
-                    stateMachine.triggerSwipe(elapsedMs)
+                    stateMachine.triggerSwipe(elapsedMs, isAuto = false)
+                } else {
+                    stateMachine.maybeAutoSwipe(elapsedMs, curIntervalMs, durationMs)
                 }
 
                 val curBytes = totalBytes.get()
@@ -324,7 +403,7 @@ class VideoStreamingEngine internal constructor(
                     LiveSnapshot(
                         state = stateMachine.state,
                         activeTier = stateMachine.tier,
-                        videoChapterIndex = stateMachine.swipeCount % 3,
+                        videoChapterIndex = stateMachine.swipeCount % safeCatalogSize,
                         elapsedMs = elapsedMs,
                         plannedDurationMs = durationMs,
                         liveMbps = liveMbps,
@@ -335,7 +414,12 @@ class VideoStreamingEngine internal constructor(
                         bufferMs = stateMachine.bufferMs,
                         firstFrameMs = stateMachine.firstFrameMs,
                         latestSwipeTtffMs = stateMachine.latestSwipeTtffMs,
+                        avgSwipeTtffMs = stateMachine.avgSwipeTtffMs(),
                         swipeCount = stateMachine.swipeCount,
+                        autoSwipeCount = stateMachine.autoSwipeCount,
+                        autoSwipeIntervalMs = curIntervalMs,
+                        nextAutoSwipeInMs = stateMachine.nextAutoSwipeInMs(elapsedMs, curIntervalMs, durationMs),
+                        lastSwipeWasAuto = stateMachine.lastSwipeWasAuto,
                         stallCount = stateMachine.stallCount,
                         totalStallMs = stateMachine.totalStallMs,
                         totalBytes = curBytes,
@@ -370,6 +454,9 @@ class VideoStreamingEngine internal constructor(
             lossRate = finalLoss,
             firstFrameMs = stateMachine.firstFrameMs,
             avgSwipeTtffMs = stateMachine.avgSwipeTtffMs(),
+            swipeCount = stateMachine.swipeCount,
+            autoSwipeCount = stateMachine.autoSwipeCount,
+            autoSwipePresetLabel = liveAutoSwipePreset.summaryLabel(),
             stallCount = stateMachine.stallCount,
             totalStallMs = stateMachine.totalStallMs,
             dominantTier = stateMachine.dominantTier(),
@@ -380,7 +467,7 @@ class VideoStreamingEngine internal constructor(
             LiveSnapshot(
                 state = PlaybackState.COMPLETED,
                 activeTier = summary.dominantTier,
-                videoChapterIndex = stateMachine.swipeCount % 3,
+                videoChapterIndex = stateMachine.swipeCount % safeCatalogSize,
                 elapsedMs = durationMs,
                 plannedDurationMs = durationMs,
                 liveMbps = finalAvgMbps,
@@ -391,7 +478,12 @@ class VideoStreamingEngine internal constructor(
                 bufferMs = stateMachine.bufferMs,
                 firstFrameMs = summary.firstFrameMs,
                 latestSwipeTtffMs = stateMachine.latestSwipeTtffMs,
+                avgSwipeTtffMs = summary.avgSwipeTtffMs,
                 swipeCount = stateMachine.swipeCount,
+                autoSwipeCount = stateMachine.autoSwipeCount,
+                autoSwipeIntervalMs = liveAutoSwipeIntervalMs.get().takeIf { it > 0L },
+                nextAutoSwipeInMs = null,
+                lastSwipeWasAuto = stateMachine.lastSwipeWasAuto,
                 stallCount = summary.stallCount,
                 totalStallMs = summary.totalStallMs,
                 totalBytes = finalBytes,
@@ -416,10 +508,12 @@ class VideoStreamingEngine internal constructor(
     }
 
     companion object {
-        const val DEFAULT_DURATION_MS = 20_000L
+        const val DEFAULT_DURATION_MS = 35_000L
+        const val DEFAULT_VIDEO_CATALOG_SIZE = 12
         const val MAX_BUFFER_MS = 8_000.0
         const val STARTUP_BUFFER_MS = 800.0
         const val REBUFFER_RESUME_MS = 1_200.0
+        const val TAIL_SWIPE_GUARD_MS = 500L
         private const val TICK_MS = 50L
         private const val ECHO_INTERVAL_MS = 450L
         private const val SEGMENT_BYTES = 1_048_576

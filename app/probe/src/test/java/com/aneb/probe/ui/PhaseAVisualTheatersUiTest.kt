@@ -579,7 +579,23 @@ class PhaseAVisualTheatersUiTest {
     }
 
     @Test
-    fun `VideoStreamingEngine ABR state machine gates playback rebuffering swipe TTFF and renders Phase B theater`() {
+    fun `VideoStreamingEngine ABR state machine gates playback rebuffering auto-swipe presets and renders 12-clip Phase B theater`() {
+        // 0) Verify 12-source shuffled catalog has unique clips and varies across seeds
+        assertEquals(12, VideoFeedCatalog.allClips.size)
+        assertEquals(12, VideoFeedCatalog.allClips.map { it.id }.toSet().size)
+        assertEquals(12, VideoFeedCatalog.allClips.map { it.rawVideoResId }.toSet().size)
+        assertEquals(12, VideoFeedCatalog.allClips.map { it.coverResId }.toSet().size)
+        val p1 = VideoFeedCatalog.buildShuffledPlaylist("run-alpha").map { it.id }
+        val p2 = VideoFeedCatalog.buildShuffledPlaylist("run-beta").map { it.id }
+        assertEquals(12, p1.toSet().size)
+        assertFalse("different run seeds must shuffle playlist differently", p1 == p2)
+
+        // 1) Verify configurable auto-swipe intervals (1s, 3s, 5s, 10s, 20s, 30s + manual)
+        assertEquals(
+            listOf(null, 1_000L, 3_000L, 5_000L, 10_000L, 20_000L, 30_000L),
+            VideoStreamingEngine.AutoSwipePreset.entries.map { it.intervalMs },
+        )
+
         val sm = VideoStreamingEngine.AbrBufferStateMachine(VideoStreamingEngine.AbrTier.HD_1080P)
         assertEquals(VideoStreamingEngine.PlaybackState.COLD_START, sm.state)
 
@@ -591,33 +607,55 @@ class PhaseAVisualTheatersUiTest {
         assertTrue("expected fast cold-start TTFF: ${sm.firstFrameMs}", sm.firstFrameMs != null && sm.firstFrameMs!! <= 500.0)
         assertEquals(VideoStreamingEngine.AbrTier.UHD_1080P60, sm.tier)
 
-        // Swipe to next video -> flushes buffer and measures fresh cold-start TTFF
-        sm.triggerSwipe(currentElapsedMs = 2_000L)
+        // Auto-swipe every 3s: not yet at 2900ms, fires at 3000ms!
+        assertFalse(sm.maybeAutoSwipe(elapsedMs = 2_900L, intervalMs = 3_000L, plannedDurationMs = 30_000L))
+        assertEquals(100L, sm.nextAutoSwipeInMs(elapsedMs = 2_900L, intervalMs = 3_000L, plannedDurationMs = 30_000L))
+        assertTrue(sm.maybeAutoSwipe(elapsedMs = 3_000L, intervalMs = 3_000L, plannedDurationMs = 30_000L))
         assertEquals(VideoStreamingEngine.PlaybackState.COLD_START, sm.state)
+        assertEquals(1, sm.swipeCount)
+        assertEquals(1, sm.autoSwipeCount)
+        assertTrue(sm.lastSwipeWasAuto)
         assertEquals(0.0, sm.bufferMs, 1e-6)
         for (step in 1..8) {
-            sm.step(deltaTimeMs = 100.0, deltaBytes = 150_000L, liveMbps = 12.0, elapsedMs = 2_000L + step * 100L)
+            sm.step(deltaTimeMs = 100.0, deltaBytes = 150_000L, liveMbps = 12.0, elapsedMs = 3_000L + step * 100L)
         }
         assertEquals(VideoStreamingEngine.PlaybackState.PLAYING, sm.state)
         assertTrue("expected swipe TTFF recorded: ${sm.latestSwipeTtffMs}", sm.latestSwipeTtffMs != null)
 
+        // Manual swipe at 4500ms resets the auto-swipe anchor so next 3s auto-swipe waits until 7500ms
+        sm.triggerSwipe(currentElapsedMs = 4_500L, isAuto = false)
+        assertEquals(2, sm.swipeCount)
+        assertEquals(1, sm.autoSwipeCount)
+        assertFalse(sm.lastSwipeWasAuto)
+        assertFalse(sm.maybeAutoSwipe(elapsedMs = 6_000L, intervalMs = 3_000L, plannedDurationMs = 30_000L))
+        assertEquals(1_500L, sm.nextAutoSwipeInMs(elapsedMs = 6_000L, intervalMs = 3_000L, plannedDurationMs = 30_000L))
+
+        // Tail guard prevents meaningless swipe within 500ms of run completion
+        assertFalse(sm.maybeAutoSwipe(elapsedMs = 29_700L, intervalMs = 1_000L, plannedDurationMs = 30_000L))
+
+        // Finish cold-start after the manual swipe so playback resumes before starving the network
+        for (step in 1..8) {
+            sm.step(deltaTimeMs = 100.0, deltaBytes = 150_000L, liveMbps = 12.0, elapsedMs = 4_500L + step * 100L)
+        }
+        assertEquals(VideoStreamingEngine.PlaybackState.PLAYING, sm.state)
+
         // Starve network completely -> buffer empties -> REBUFFERING + stallCount + ABR downgrade
         for (step in 1..40) {
-            sm.step(deltaTimeMs = 200.0, deltaBytes = 0L, liveMbps = 0.2, elapsedMs = 3_000L + step * 200L)
+            sm.step(deltaTimeMs = 200.0, deltaBytes = 0L, liveMbps = 0.2, elapsedMs = 6_000L + step * 200L)
         }
         assertEquals(VideoStreamingEngine.PlaybackState.REBUFFERING, sm.state)
         assertTrue("expected stall count >= 1: ${sm.stallCount}", sm.stallCount >= 1)
         assertEquals(VideoStreamingEngine.AbrTier.LOW_480P, sm.tier)
 
-        // Verify Phase B VideoStreamingTheaterScreen renders live HUD cleanly under Robolectric
+        // Verify Phase B VideoStreamingTheaterScreen renders auto-swipe selector, countdown HUD, and 12-clip feed cleanly
         val controller = Robolectric.buildActivity(ComponentActivity::class.java)
         val activity = controller.get()
         val snap = VideoStreamingEngine.LiveSnapshot(
             state = VideoStreamingEngine.PlaybackState.PLAYING,
             activeTier = VideoStreamingEngine.AbrTier.UHD_1080P60,
-            videoChapterIndex = 0,
+            videoChapterIndex = 1,
             elapsedMs = 6_400L,
-            plannedDurationMs = 20_000L,
+            plannedDurationMs = 35_000L,
             liveMbps = 28.4,
             avgMbps = 25.1,
             rttMs = 34.0,
@@ -626,7 +664,12 @@ class PhaseAVisualTheatersUiTest {
             bufferMs = 5_200.0,
             firstFrameMs = 280.0,
             latestSwipeTtffMs = 310.0,
+            avgSwipeTtffMs = 295.0,
             swipeCount = 1,
+            autoSwipeCount = 1,
+            autoSwipeIntervalMs = 5_000L,
+            nextAutoSwipeInMs = 3_600L,
+            lastSwipeWasAuto = true,
             stallCount = 0,
             totalStallMs = 0L,
             totalBytes = 18_500_000L,
@@ -640,6 +683,9 @@ class PhaseAVisualTheatersUiTest {
                         nodeLabel = "阿里云深圳 miw2",
                         running = true,
                         otherRunActive = false,
+                        autoSwipePreset = VideoStreamingEngine.AutoSwipePreset.EVERY_5S,
+                        onAutoSwipePresetChange = {},
+                        playlist = VideoFeedCatalog.allClips,
                         snapshot = snap,
                         error = null,
                         onStart = {},
@@ -658,7 +704,13 @@ class PhaseAVisualTheatersUiTest {
             assertTrue("expected Phase B video theater title: $texts", texts.any { it.contains("短视频流媒体实时压测") })
             assertTrue("expected 20Hz video stream HUD: $texts", texts.any { it.contains("20Hz VIDEO STREAM TELEMETRY") })
             assertTrue("expected active 1080P60 ABR pill: $texts", texts.any { it.contains("1080P 60fps 蓝光") })
-            assertTrue("expected swipe button: $texts", texts.any { it.contains("模拟上滑切视频") })
+            assertTrue("expected 12-clip feed counter 02/12: $texts", texts.any { it == "02/12" })
+            assertTrue("expected live auto-swipe countdown pill: $texts", texts.any { it.contains("自动上滑 3.6s") })
+            assertTrue("expected auto-swipe parameter selector header: $texts", texts.any { it.contains("自动上滑切视频参数") })
+            listOf("手动", "1秒", "3秒", "5秒", "10秒", "20秒", "30秒").forEach { label ->
+                assertTrue("expected preset chip '$label': $texts", texts.any { it == label })
+            }
+            assertTrue("expected clip title from 12-clip catalog: $texts", texts.any { it.contains("重庆洪崖洞") })
         } finally {
             controller.destroy()
         }

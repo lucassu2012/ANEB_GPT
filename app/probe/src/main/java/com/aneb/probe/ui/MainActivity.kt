@@ -1399,6 +1399,10 @@ class MainActivity : ComponentActivity() {
         val engine = remember { VideoStreamingEngine() }
         var job by remember { mutableStateOf<Job?>(null) }
         var videoRunning by remember { mutableStateOf(false) }
+        var autoSwipePreset by remember { mutableStateOf(VideoStreamingEngine.AutoSwipePreset.EVERY_5S) }
+        var playlist by remember {
+            mutableStateOf(VideoFeedCatalog.buildShuffledPlaylist("init-${System.currentTimeMillis()}"))
+        }
         var snapshot by remember { mutableStateOf<VideoStreamingEngine.LiveSnapshot?>(null) }
         var error by remember { mutableStateOf<String?>(null) }
 
@@ -1406,6 +1410,12 @@ class MainActivity : ComponentActivity() {
             nodeLabel = nodeLabel,
             running = videoRunning,
             otherRunActive = otherRunActive,
+            autoSwipePreset = autoSwipePreset,
+            onAutoSwipePresetChange = { preset ->
+                autoSwipePreset = preset
+                engine.setAutoSwipePreset(preset)
+            },
+            playlist = playlist,
             snapshot = snapshot,
             error = error,
             onStart = {
@@ -1417,6 +1427,9 @@ class MainActivity : ComponentActivity() {
                     job?.cancel()
                     error = null
                     snapshot = null
+                    val runId = "vid-${UUID.randomUUID()}"
+                    val runPlaylist = VideoFeedCatalog.buildShuffledPlaylist(runId)
+                    playlist = runPlaylist
                     videoRunning = true
                     job = scope.launch {
                         try {
@@ -1429,7 +1442,10 @@ class MainActivity : ComponentActivity() {
                             val targetBase = ReachabilityProbe.preferredMeasureBase(serverUrl, reach)
                             engine.run(
                                 serverBase = targetBase,
-                                runId = "vid-${UUID.randomUUID()}",
+                                runId = runId,
+                                autoSwipePreset = autoSwipePreset,
+                                durationMs = autoSwipePreset.defaultDurationMs,
+                                catalogSize = runPlaylist.size,
                             ).collect { snap ->
                                 snapshot = snap
                             }
