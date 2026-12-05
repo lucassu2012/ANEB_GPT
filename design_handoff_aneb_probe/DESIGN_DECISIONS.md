@@ -37,6 +37,12 @@
 
 参考 `sharmanirudh/speedtest.net-progress-bar` 的动画节奏，但没有复制其位图或引入旧版 Android 依赖。本 HTML 原型使用 SVG、CSS 和原生 JavaScript 实现可缩放仪表盘、波形与状态切换。
 
+## Android 首页采用的开源资源（2026-11-25）
+
+- 模式选择使用项目已有的 Compose Material 3 单选分段按钮。三个模式互斥，组件负责选中状态与辅助功能语义。颜色沿用 ANEB 深色主题，触区至少 48dp。[AndroidX 示例源码](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/samples/src/main/java/androidx/compose/material3/samples/SegmentedButtonSamples.kt)
+- 专项入口根据可用宽度和系统字号切换一列或两列，列宽由 Compose `FlowRow` 按权重分配。布局取舍参考 [Reply 自适应示例](https://github.com/android/compose-samples/tree/main/Reply) 和 [Android 官方流式布局说明](https://developer.android.com/develop/ui/compose/layouts/flow)。两处实现均在 `HomeScreen.kt`。
+- 趋势图有连续历史数据时再评估 [Vico](https://github.com/patrykandpatrick/vico)。[Lucide](https://github.com/lucide-icons/lucide) 作为补充缺失图标的备选。[Haze](https://github.com/chrisbanes/haze/blob/main/docs/blur/platforms.md) 的实时模糊在 Android 11 及以下默认退化为半透明底，本轮保留现有材质。
+
 ## 本地预览
 
 在 `design_handoff_aneb_probe` 目录运行：
@@ -52,3 +58,21 @@ python -m http.server 8765 --bind 127.0.0.1
 - `http://127.0.0.1:8765/screens/map.html`
 - `http://127.0.0.1:8765/screens/history.html`
 - `http://127.0.0.1:8765/screens/settings.html`
+
+## Android 0.2.6：同一视觉语言，不同业务画面
+
+后续首页导航以 [0.2.7 按 App 选场景](APP_SCENARIOS_027.md) 为准：居中 GO 进入所选 App 场景，基础测速另放在「网络诊断」。以下保留 0.2.6 的设计决定。
+
+Lucas 的参考图是结果页；不把它的布局移到首页。保留首页居中的大 GO 环、进入测量的单次点击及原有减弱动态效果。首次启动、运行画面、历史、地图、设置、结果、各专项、研究 Reader 与工程原型共用 OLED 黑底、炭灰表面、系统中文无衬线和轻字重数字。薄荷色用于主操作或当前数据，浅紫用于上传等第二序列；颜色不能替代单位、状态或缺失说明。
+
+- **首页／运行／结果**：首页突出“开始”，运行页优先显示当期真实指标，结果页优先解释读数。三者的主要操作和信息密度不同，不在每页复制测速表盘。
+- **语音／视频／研究**：语音绘制的是帧到达，不能叫音频频谱。视频和证据照片保留原色；正常取消不用故障红。研究正文及导出不因换肤变更数据，NA 仍为 NA。Android 系统分享面板、选择器和第三方 App 不属于 ANEB 的皮肤。
+- **维护入口**：应用内色值在 `ui/theme/Color.kt`；文字角色在 `ui/theme/Type.kt`；启动及系统栏在 `res/values/classic_colors.xml`。两张可分享的 Canvas 图复用同一色板。不要给某个新页面另设深蓝底或用 emoji 代替操作图标。
+- **核查入口**：`ClassicRouteGalleryUiTest` 对真实 Compose 路由用离线样例绘制；`HomeReadabilityLayoutTest` 覆盖主圆环和首页子页。颜色抽查和样例截图不是 P40 实机验收，也不是业务测量。页面映射与官方原图出处见项目统一目录 `References/DesignPackages/ANEB-Classic-Adapted/global-style-026/REFERENCE.md`。
+
+## Android 0.2.8：在真实系统栏里使用首页
+
+- 窗口外层负责避开系统栏。手势条、三键导航或厂商已经预留的边距不是同一个固定高度。首页和下级页共用 `AnebWindowSafeArea.kt`，不在每张页面各加一层底部留白。
+- 首页保留大 GO 环。浏览分类时，每类保留刚才所选的 App；对不支持的场景，回来后仍然显示「未接入」，不会改选一个能运行的项目。在首页切换分类不是一次测量。
+- 抖音准备页先问要观察什么，再讲录屏、上滑、选帧三步。历史区分正在读取、没有记录、已有未执行记录；未执行详情先解释原因，再列尝试打开时的环境。沿用旧版记录、人工标记和测量定义。没有新增场景、权限或自动化操作。
+- 验收关注真实系统手势条、三键导航和小屏大字下的入口可达性；单凭无系统栏的设计图不能验收底栏遮挡。抖音观察方法和安装注意事项仍见[场景说明](APP_SCENARIOS_027.md)。
