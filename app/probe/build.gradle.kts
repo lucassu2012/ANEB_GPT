@@ -43,8 +43,8 @@ android {
         applicationId = "com.aneb.probe"
         minSdk = 29 // CellInfoNr / 5G API 需要（设计文档 §5）
         targetSdk = 35
-        versionCode = 28
-        versionName = "0.2.8"
+        versionCode = 30
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "PROTOTYPE_ENGINEERING", "false")
         buildConfigField("boolean", "PROTOTYPE_RELEASE", "false")
