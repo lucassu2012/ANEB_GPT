@@ -8,6 +8,7 @@
          本地导出——绝不进 /results 上报体（阶段3 路测模式，单测锚定） -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- NetGuard.acquireNetwork 的 ConnectivityManager.requestNetwork 需要（normal 权限，R-01/R-14） -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />

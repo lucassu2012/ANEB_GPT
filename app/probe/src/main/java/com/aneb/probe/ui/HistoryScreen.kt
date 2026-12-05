@@ -79,6 +79,7 @@ fun HistoryScreen(
     onExportComparisonMarkdown: (PairedComparisonFormat.PairedComparisonResult.Compatible) -> Unit = {},
     onShareComparisonImage: (PairedComparisonFormat.PairedComparisonResult.Compatible) -> Unit = {},
     onClearComparisonStatus: () -> Unit = {},
+    onOpenOttHistory: (() -> Unit)? = null,
     onOpenDouyinHistory: (() -> Unit)? = null,
 ) {
     val colors = AnebTheme.colors
@@ -143,6 +144,11 @@ fun HistoryScreen(
 
         TrendCard(avg = avg, best = best, worst = worst, trend = trend)
 
+        if (onOpenOttHistory != null) {
+            androidx.compose.material3.TextButton(onClick = onOpenOttHistory) {
+                Text("OTT 实测记录", color = colors.brand)
+            }
+        }
         if (onOpenDouyinHistory != null) {
             androidx.compose.material3.TextButton(onClick = onOpenDouyinHistory) {
                 Text("抖音 · 上滑切片观察记录", color = colors.brand)

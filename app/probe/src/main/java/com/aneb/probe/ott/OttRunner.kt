@@ -1,11 +1,15 @@
 package com.aneb.probe.ott
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.telephony.TelephonyManager
+import androidx.core.content.ContextCompat
 import com.aneb.probe.engine.VideoStreamingEngine
 import com.aneb.probe.engine.VoiceRunner
 import kotlinx.coroutines.CancellationException
@@ -363,31 +367,48 @@ internal class OttRunner internal constructor(
 
                 var band: String? = null
                 var rssi: Int? = null
-                if (transport == "WIFI" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val info = caps.transportInfo as? WifiInfo
-                    if (info != null) {
-                        if (info.rssi in -127..-1) rssi = info.rssi
-                        val freq = info.frequency
-                        band = when {
-                            freq > 5900 -> "6 GHz"
-                            freq >= 4900 -> "5 GHz"
-                            freq in 2400..2500 -> "2.4 GHz"
-                            else -> null
+                if (transport == "WIFI") {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val info = caps.transportInfo as? WifiInfo
+                        if (info != null) {
+                            if (info.rssi in -127..-1) rssi = info.rssi
+                            band = wifiBandFromFrequency(info.frequency)
+                        }
+                    }
+                    if (band == null || rssi == null) {
+                        runCatching {
+                            val wm = context.applicationContext.getSystemService(WifiManager::class.java)
+                            @Suppress("DEPRECATION")
+                            val legacy = wm?.connectionInfo
+                            if (legacy != null) {
+                                if (rssi == null && legacy.rssi in -127..-1) rssi = legacy.rssi
+                                if (band == null) band = wifiBandFromFrequency(legacy.frequency)
+                            }
                         }
                     }
                 }
 
                 var cellularGen: String? = null
                 if (transport == "CELLULAR") {
-                    cellularGen = runCatching {
-                        val tm = context.getSystemService(TelephonyManager::class.java)
-                        @Suppress("DEPRECATION")
-                        when (tm?.dataNetworkType) {
-                            TelephonyManager.NETWORK_TYPE_NR -> "5G"
-                            TelephonyManager.NETWORK_TYPE_LTE -> "4G"
-                            else -> "蜂窝数据"
+                    cellularGen = if (ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.READ_PHONE_STATE,
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        try {
+                            val tm = context.getSystemService(TelephonyManager::class.java)
+                            @Suppress("DEPRECATION")
+                            when (tm?.dataNetworkType) {
+                                TelephonyManager.NETWORK_TYPE_NR -> "5G"
+                                TelephonyManager.NETWORK_TYPE_LTE -> "4G"
+                                else -> "蜂窝数据"
+                            }
+                        } catch (_: SecurityException) {
+                            "蜂窝数据"
                         }
-                    }.getOrNull()
+                    } else {
+                        "蜂窝数据"
+                    }
                 }
 
                 NetworkContextSnapshot(
@@ -401,6 +422,13 @@ internal class OttRunner internal constructor(
             } catch (_: Exception) {
                 NetworkContextSnapshot(transport = "UNKNOWN")
             }
+        }
+
+        private fun wifiBandFromFrequency(freq: Int): String? = when {
+            freq > 5900 -> "6 GHz"
+            freq >= 4900 -> "5 GHz"
+            freq in 2400..2500 -> "2.4 GHz"
+            else -> null
         }
     }
 }

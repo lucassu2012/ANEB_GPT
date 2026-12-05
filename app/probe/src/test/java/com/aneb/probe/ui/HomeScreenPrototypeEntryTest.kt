@@ -94,7 +94,8 @@ class HomeScreenPrototypeEntryTest {
 
             val texts = collectTexts(composeView)
             assertFalse("Public release HomeScreen must hide PROTOTYPE capsule: $texts", texts.contains("PROTOTYPE"))
-            assertTrue(texts.contains("选择一个应用"))
+            assertTrue(texts.contains("抖音 · 上滑刷视频"))
+            assertTrue(texts.contains("一键体检 6 个 App"))
             assertFalse(started)
         } finally {
             controller.destroy()
