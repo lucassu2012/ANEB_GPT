@@ -121,7 +121,7 @@ fun EngineeringObservationReaderScreen(onBack: () -> Unit) {
     selected?.let { (asset, file) ->
         Column(Modifier.fillMaxSize().background(colors.background).padding(horizontal = 16.dp)) {
             TextButton(onClick = { selected = null }) { Text("关闭原件查看 · 返回对应批次") }
-            Text(asset.path.substringAfterLast('/'), style = MaterialTheme.typography.headlineSmall, color = colors.ink)
+            com.aneb.probe.ui.components.AnebPageIntro(title = asset.path.substringAfterLast('/'))
             SelectionContainer { Text(asset.path, style = MaterialTheme.typography.bodySmall) }
             SelectionContainer { Text("${asset.bytes} B · SHA-256 ${asset.sha256}", style = MaterialTheme.typography.bodySmall) }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 80.dp)) {
@@ -146,12 +146,12 @@ fun EngineeringObservationReaderScreen(onBack: () -> Unit) {
             TextButton(enabled = !busy && !choosing, onClick = { leave(onBack) }) { Text("返回研究记录") }
             TextButton(enabled = !busy && !choosing, onClick = { leave { action { controller.showList() } } }) { Text("本机工程列表") }
         }
-        Text("工程采集原件", style = MaterialTheme.typography.headlineSmall, color = colors.ink)
+        com.aneb.probe.ui.components.AnebPageIntro(title = "工程采集原件")
         Text("私有工程材料 · 不是正式网络体验结论", color = colors.muted)
         Text(state.notice, style = MaterialTheme.typography.bodySmall, color = colors.ink,
             modifier = Modifier.padding(vertical = 6.dp))
         if (busy || choosing) LinearProgressIndicator(Modifier.fillMaxWidth())
-        OutlinedButton(enabled = !busy && !choosing, onClick = {
+        ResearchSecondary(enabled = !busy && !choosing, onClick = {
             leave {
                 selected = null; mediaNotice = null
                 state = controller.clear("请选择直接包含 PAIR_RESULT.json 的 HOST 目录；不会自动保存")
@@ -164,7 +164,7 @@ fun EngineeringObservationReaderScreen(onBack: () -> Unit) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 80.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                Card(Modifier.fillMaxWidth()) {
+                ResearchSection(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         Text("TTFR / Completion / Stall / RPI：NA／未计算")
                         Text("保留 HOST 与 Native 的输入声明，不从录像时戳、帧数或回复内容推算指标／网络因果。正式新增 0，reference 未接受。", style = MaterialTheme.typography.bodySmall)
@@ -175,7 +175,7 @@ fun EngineeringObservationReaderScreen(onBack: () -> Unit) {
             if (document == null) {
                 if (state.entries.isEmpty()) item { Text("暂无工程副本。可预览 HOST 原目录，确认后保存；旧 JSON / SDK 观察入口不变。", color = colors.muted) }
                 items(state.entries, key = { it.id }) { entry ->
-                    Card(Modifier.fillMaxWidth()) {
+                    ResearchSection(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             SelectionContainer { Text("清单 SHA-256：${entry.id}", style = MaterialTheme.typography.bodySmall) }
                             entry.error?.let { Text(it, color = colors.fair) }
@@ -189,15 +189,15 @@ fun EngineeringObservationReaderScreen(onBack: () -> Unit) {
                     Text("HOST 输入状态：${document.state}（不是正式验收通过）", style = MaterialTheme.typography.bodySmall)
                     SelectionContainer { Text("清单 SHA-256：${document.id}", style = MaterialTheme.typography.bodySmall) }
                     Text("${document.attempts.sumOf { it.assets.size }} 个原件 · ${document.attempts.sumOf { a -> a.assets.sumOf { it.bytes } }} B", style = MaterialTheme.typography.bodySmall)
-                    if (!state.saved) Button(enabled = !busy && !choosing, onClick = { confirmSave = true }) { Text("确认复制全部原件到本机") }
-                    if (state.saved) Button(enabled = !busy && !choosing, onClick = { reviewPairId = document.id }) {
+                    if (!state.saved) ResearchPrimary(enabled = !busy && !choosing, onClick = { confirmSave = true }) { Text("确认复制全部原件到本机") }
+                    if (state.saved) ResearchPrimary(enabled = !busy && !choosing, onClick = { reviewPairId = document.id }) {
                         Text("先读人工复核 · 查看／新建结论与证据")
                     }
                     Text("SHA 一致只证明复制关系，不认证源真。未保存预览不能打开原件。", style = MaterialTheme.typography.bodySmall)
                 }
                 document.attempts.forEach { attempt ->
                     item(key = attempt.runId) {
-                        Card(Modifier.fillMaxWidth()) {
+                        ResearchSection(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp)) {
                                 Text("${attempt.condition} · ${if (attempt.condition == "W1") "Wi-Fi 条件" else "移动网络条件"}", style = MaterialTheme.typography.titleMedium)
                                 SelectionContainer { Text(attempt.runId, style = MaterialTheme.typography.bodySmall) }
@@ -212,7 +212,7 @@ fun EngineeringObservationReaderScreen(onBack: () -> Unit) {
                         name in setOf("TERMINAL.json", "SEND_INTENT.json", "FINAL_MEDIA.json", "video.mp4") || name.endsWith(".png") || name.endsWith(".xml")
                     }
                     items(visible, key = { it.path }) { asset ->
-                        OutlinedButton(enabled = state.saved && !busy && !choosing, onClick = {
+                        ResearchSecondary(enabled = state.saved && !busy && !choosing, onClick = {
                             selected = null; mediaNotice = null; busy = true
                             scope.launch {
                                 try { selected = asset to withContext(Dispatchers.IO) { controller.originalFile(asset.path) } }

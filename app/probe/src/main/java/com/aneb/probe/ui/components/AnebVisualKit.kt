@@ -1,6 +1,8 @@
 package com.aneb.probe.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,33 +52,8 @@ fun AnebWordmark(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Canvas(Modifier.size(17.dp)) {
-            val path = Path().apply {
-                moveTo(size.width * 0.14f, size.height * 0.64f)
-                quadraticTo(size.width * 0.30f, size.height * 0.24f, size.width * 0.50f, size.height * 0.24f)
-                quadraticTo(size.width * 0.70f, size.height * 0.24f, size.width * 0.86f, size.height * 0.64f)
-            }
-            drawPath(
-                path,
-                color = colors.muted.copy(alpha = 0.72f),
-                style = Stroke(width = 1.15.dp.toPx(), cap = StrokeCap.Round),
-            )
-            drawCircle(colors.muted.copy(alpha = 0.72f), 1.35.dp.toPx(), Offset(size.width * 0.50f, size.height * 0.64f))
-        }
-        Text(
-            "ANEB",
-            fontSize = 14.sp,
-            fontWeight = FontWeight(660),
-            letterSpacing = 1.45.sp,
-            color = colors.muted.copy(alpha = 0.76f),
-        )
-        Text(
-            "PROBE",
-            fontSize = 8.5.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.3.sp,
-            color = colors.muted.copy(alpha = 0.62f),
-        )
+        ClassicNavIcon(ClassicMark.Brand, colors.ink, 22.dp)
+        Text("ANEB", fontSize = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp, color = colors.ink)
     }
 }
 
@@ -89,29 +68,16 @@ fun AnebTopBar(
     val colors = AnebTheme.colors
     Box(modifier = modifier.fillMaxWidth().height(52.dp)) {
         if (showBack) {
-            Text(
-                "‹",
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Light,
-                color = colors.ink.copy(alpha = 0.76f),
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .pressable(onClick = onBack)
-                    .padding(horizontal = 5.dp, vertical = 5.dp),
-            )
+            Box(Modifier.align(Alignment.CenterStart).size(48.dp).semantics { contentDescription = "返回" }
+                .pressable(onClick = onBack), contentAlignment = Alignment.Center) {
+                ClassicNavIcon(ClassicMark.Back, colors.ink, 21.dp)
+            }
         }
         AnebWordmark(Modifier.align(Alignment.Center))
         if (showMenu) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .pressable(onClick = onMenu)
-                    .padding(7.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                repeat(3) {
-                    Box(Modifier.width(18.dp).height(1.dp).background(colors.muted.copy(alpha = 0.75f)))
-                }
+            Box(Modifier.align(Alignment.CenterEnd).size(48.dp).semantics { contentDescription = "菜单" }
+                .pressable(onClick = onMenu), contentAlignment = Alignment.Center) {
+                ClassicNavIcon(ClassicMark.Bars, colors.ink, 21.dp)
             }
         }
     }
@@ -119,33 +85,43 @@ fun AnebTopBar(
 
 @Composable
 fun AnebPageIntro(
-    eyebrow: String,
+    eyebrow: String? = null,
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
 ) {
     val colors = AnebTheme.colors
     Column(modifier) {
-        Text(
-            eyebrow.uppercase(),
-            style = AnebType.Overline,
-            fontSize = 9.sp,
-            letterSpacing = 1.35.sp,
-            color = colors.faint,
-        )
-        Spacer(Modifier.height(5.dp))
+        if (eyebrow != null) {
+            Text(eyebrow, style = AnebType.Caption, color = colors.muted)
+            Spacer(Modifier.height(5.dp))
+        }
         Text(
             title,
-            fontSize = 24.sp,
-            fontWeight = FontWeight(570),
+            modifier = Modifier.semantics { heading() },
+            style = AnebType.Title,
+            fontSize = 22.sp,
+            lineHeight = 29.sp,
+            fontWeight = FontWeight.Medium,
             letterSpacing = (-0.6).sp,
             color = colors.ink,
         )
         if (subtitle != null) {
             Spacer(Modifier.height(5.dp))
-            Text(subtitle, fontSize = 12.sp, lineHeight = 19.sp, color = colors.muted)
+            Text(subtitle, fontSize = if (eyebrow == null) 13.sp else 12.sp, lineHeight = 20.sp, color = colors.muted)
         }
     }
+}
+
+@Composable
+fun AnebDetailSection(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val rule = AnebTheme.colors.hairline
+    Box(modifier.drawBehind {
+        drawLine(rule, Offset(0f, size.height - .5f), Offset(size.width, size.height - .5f), strokeWidth = 1f)
+    }, content = content)
 }
 
 @Composable
@@ -159,11 +135,7 @@ fun AnebGradientCard(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xD6191F3A), Color(0xDB0B0F21)),
-                ),
-            )
+            .background(colors.surface)
             .border(1.dp, colors.hairline, shape),
         content = content,
     )
@@ -192,7 +164,7 @@ fun AnebScoreRing(
             val arcSize = androidx.compose.ui.geometry.Size(size.width - inset * 2f, size.height - inset * 2f)
             val topLeft = Offset(inset, inset)
             drawArc(
-                color = Color(0x57314567),
+                color = colors.hairline,
                 startAngle = 135f,
                 sweepAngle = 270f,
                 useCenter = false,
@@ -228,7 +200,7 @@ fun AnebScoreRing(
                 )
                 drawLine(
                     brush = Brush.linearGradient(
-                        colors = listOf(Color(0xFFBCECF2), accent),
+                        colors = listOf(colors.ink, accent),
                         start = center,
                         end = tip,
                     ),
@@ -239,25 +211,24 @@ fun AnebScoreRing(
                 )
                 drawCircle(accent.copy(alpha = 0.16f), radius = 10.dp.toPx(), center = tip)
                 drawCircle(accent, radius = 3.2.dp.toPx(), center = tip)
-                drawCircle(Color(0xFFDAFAFF), radius = 5.dp.toPx(), center = center)
+                drawCircle(colors.ink, radius = 5.dp.toPx(), center = center)
                 drawCircle(accent, radius = 2.1.dp.toPx(), center = center)
             }
         }
-        Column(
+        if (!speedometerLayout) Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = if (speedometerLayout) Modifier.padding(top = 76.dp) else Modifier,
         ) {
             Text(
                 valueText ?: score?.toString() ?: "—",
                 style = AnebType.DisplayScore,
-                fontSize = if (speedometerLayout) 36.sp else 56.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 56.sp,
+                fontWeight = FontWeight.Light,
                 color = colors.ink,
             )
-            Spacer(Modifier.height(if (speedometerLayout) 2.dp else 9.dp))
+            Spacer(Modifier.height(9.dp))
             Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent)
             Spacer(Modifier.height(4.dp))
-            Text(supporting, fontSize = 10.sp, color = colors.muted, textAlign = TextAlign.Center)
+            Text(supporting, fontSize = 11.sp, color = colors.muted, textAlign = TextAlign.Center)
         }
     }
 }
@@ -274,21 +245,22 @@ fun AnebMetricTrio(items: List<AnebMetric>, modifier: Modifier = Modifier) {
             .padding(vertical = 12.dp),
     ) {
         items.take(3).forEachIndexed { index, item ->
+            val missing = item.value.isBlank() || item.value.trim() in listOf("—", "–", "--", "NA", "N/A")
             if (index > 0) Box(Modifier.width(1.dp).height(45.dp).background(colors.hairline))
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(item.label, fontSize = 10.sp, color = colors.muted)
+                Text(item.label, fontSize = 11.sp, color = colors.muted)
                 Spacer(Modifier.height(5.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         item.value,
                         style = AnebType.StatValue,
                         fontSize = 18.sp,
-                        fontWeight = FontWeight(560),
-                        color = item.color ?: colors.ink,
+                        fontWeight = FontWeight.Light,
+                        color = if (missing) colors.muted else item.color ?: colors.ink,
                     )
                     if (item.unit.isNotBlank()) {
                         Spacer(Modifier.width(2.dp))
-                        Text(item.unit, fontSize = 9.sp, color = colors.muted, modifier = Modifier.padding(bottom = 2.dp))
+                        Text(item.unit, fontSize = 11.sp, color = colors.muted, modifier = Modifier.padding(bottom = 2.dp))
                     }
                 }
             }
@@ -343,17 +315,18 @@ fun AnebSectionTitle(
     val colors = AnebTheme.colors
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text.uppercase(),
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.25.sp,
+            text,
+            style = AnebType.Caption,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.sp,
             color = colors.faint,
         )
         Spacer(Modifier.weight(1f))
         if (action != null) {
             Text(
                 action,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 color = colors.brand,
                 modifier = Modifier.pressable(onClick = onAction).padding(vertical = 5.dp),
             )

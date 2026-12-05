@@ -20,9 +20,9 @@ fun ResearchConversationPane(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { FilterChip(selected = selected == null, onClick = { onSelect(null) }, enabled = !busy, label = { Text("全部会话 / 未分会话") }) }
+            item { ResearchFilter(selected = selected == null, onClick = { onSelect(null) }, enabled = !busy, label = { Text("全部会话 / 未分会话") }) }
             items(conversations) { conversation ->
-                FilterChip(selected = selected == conversation, onClick = { onSelect(conversation) }, enabled = !busy,
+                ResearchFilter(selected = selected == conversation, onClick = { onSelect(conversation) }, enabled = !busy,
                     label = { Text("${conversation.appName ?: "App 未知"}\n${conversation.label}", modifier = Modifier.widthIn(max = 260.dp)) })
             }
         }

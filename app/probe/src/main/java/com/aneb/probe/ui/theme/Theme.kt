@@ -1,6 +1,7 @@
 package com.aneb.probe.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -126,12 +127,32 @@ val lightAnebColors = AnebColors(
 
 private val LocalAnebColors = staticCompositionLocalOf { darkAnebColors }
 
-// ---- M3 ColorScheme（标准组件用；iOS 系统蓝作 primary，语义面/文本对齐 AnebColors）----
+// ---- M3 ColorScheme（标准组件用；品牌薄荷色作 primary，语义面/文本对齐 AnebColors）----
 
 private val DarkColorScheme = darkColorScheme(
     primary = AnebPalette.Brand.Base,
-    onPrimary = Color.White,
-    secondary = AnebPalette.Brand.Hover,
+    onPrimary = AnebPalette.Dark.Background,
+    primaryContainer = AnebPalette.Dark.Card2,
+    onPrimaryContainer = AnebPalette.Brand.Base,
+    secondary = AnebPalette.Dark.Muted,
+    onSecondary = AnebPalette.Dark.Background,
+    secondaryContainer = AnebPalette.Dark.Card2,
+    onSecondaryContainer = AnebPalette.Dark.Ink,
+    tertiary = AnebPalette.Brand.Base,
+    onTertiary = AnebPalette.Dark.Background,
+    tertiaryContainer = AnebPalette.Dark.Card,
+    onTertiaryContainer = AnebPalette.Dark.Ink,
+    surfaceTint = AnebPalette.Dark.Card,
+    surfaceContainerLowest = AnebPalette.Dark.Background,
+    surfaceContainerLow = AnebPalette.Dark.Card,
+    surfaceContainer = AnebPalette.Dark.Card,
+    surfaceContainerHigh = AnebPalette.Dark.Card2,
+    surfaceContainerHighest = AnebPalette.Dark.Card2,
+    surfaceDim = AnebPalette.Dark.Background,
+    surfaceBright = AnebPalette.Dark.Card2,
+    outlineVariant = AnebPalette.Dark.Hairline,
+    errorContainer = AnebPalette.Dark.Card2,
+    onErrorContainer = AnebPalette.Semantic.Poor,
     background = AnebPalette.Dark.Background,
     onBackground = AnebPalette.Dark.Ink,
     surface = AnebPalette.Dark.Card,
@@ -140,7 +161,7 @@ private val DarkColorScheme = darkColorScheme(
     onSurfaceVariant = AnebPalette.Dark.Muted,
     outline = AnebPalette.Dark.Hairline,
     error = AnebPalette.Semantic.Poor,
-    onError = Color.White,
+    onError = AnebPalette.Dark.Background,
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -173,7 +194,7 @@ private val LightColorScheme = lightColorScheme(
  */
 @Composable
 fun AnebTheme(
-    // 2026.07.15-2 视觉基线只有深海军蓝主题；result-light 也明确保持统一深色主题。
+    // Classic uses a fixed OLED-dark surface; tests and previews can request the light palette.
     darkTheme: Boolean = true,
     reducedMotion: Boolean = rememberReducedMotion(),
     content: @Composable () -> Unit,
@@ -181,6 +202,9 @@ fun AnebTheme(
     val anebColors = if (darkTheme) darkAnebColors else lightAnebColors
     CompositionLocalProvider(
         LocalAnebColors provides anebColors,
+        // Route roots and flat sections are not always wrapped in a Material Surface.
+        // Let unstyled Text/Icon inherit readable ink; nested buttons/surfaces still override it.
+        LocalContentColor provides anebColors.ink,
         LocalReducedMotion provides reducedMotion,
     ) {
         MaterialTheme(

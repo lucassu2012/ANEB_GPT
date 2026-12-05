@@ -52,9 +52,9 @@ fun ManualResearchEntryScreen(store: ResearchRecordStore, onBack: () -> Unit, on
     Column(Modifier.fillMaxSize().background(colors.background).padding(horizontal = 16.dp).imePadding()) {
         Row {
             TextButton(onClick = { leaveWithDraft() }, enabled = !busy) { Text("返回 · 保留草稿") }
-            TextButton(onClick = { confirmDiscard = true }, enabled = !busy) { Text("丢弃草稿") }
+            TextButton(colors = ButtonDefaults.textButtonColors(contentColor = colors.poor), onClick = { confirmDiscard = true }, enabled = !busy) { Text("丢弃草稿") }
         }
-        Text("手工研究记录", style = MaterialTheme.typography.headlineSmall, color = colors.ink)
+        com.aneb.probe.ui.components.AnebPageIntro(title = "手工研究记录")
         Text("记录已有 App 可见观察，不是网络协议测量。不启动其它 App、不计时、不采集。勿填写密码或验证码。", color = colors.muted)
         Text("草稿自动暂存在本机，重新进入此表可继续；正式保存前不计作研究记录。", color = colors.muted, style = MaterialTheme.typography.bodySmall)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -86,7 +86,7 @@ fun ManualResearchEntryScreen(store: ResearchRecordStore, onBack: () -> Unit, on
                 }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        repeat(3) { index -> FilterChip(selected = activeAttempt == index, onClick = { activeAttempt = index }, enabled = !busy, label = { Text("第 ${index + 1} 次") }) }
+                        repeat(3) { index -> ResearchFilter(selected = activeAttempt == index, onClick = { activeAttempt = index }, enabled = !busy, label = { Text("第 ${index + 1} 次") }) }
                     }
                     Text("尝试 ID：manual-${draft.batchId}-${activeAttempt + 1}", color = colors.muted, style = MaterialTheme.typography.bodySmall)
                 }
@@ -146,8 +146,8 @@ fun ManualResearchEntryScreen(store: ResearchRecordStore, onBack: () -> Unit, on
                 item {
                     Text("未添加区间只表示未录入，不表示没有停顿。最终静默不当作更新间隔。", color = colors.muted)
                     message?.let { Text(it, color = colors.fair) }
-                    OutlinedButton(enabled = !busy && attempt.intervals.size < 20, onClick = { attemptChange(attempt.copy(intervals = attempt.intervals + ManualResearchInterval())) }) { Text("添加已有观察区间（最多20项）") }
-                    Button(enabled = !busy, onClick = {
+                    ResearchSecondary(enabled = !busy && attempt.intervals.size < 20, onClick = { attemptChange(attempt.copy(intervals = attempt.intervals + ManualResearchInterval())) }) { Text("添加已有观察区间（最多20项）") }
+                    ResearchPrimary(enabled = !busy, onClick = {
                         try { draft.toRecordBytes(); cache.save(draft); confirmSave = true }
                         catch (e: ResearchImportException) { message = e.message }
                         catch (_: Exception) { message = "草稿检查失败，内容保留；请检查字段或本地存储。" }
@@ -174,14 +174,14 @@ fun ManualResearchEntryScreen(store: ResearchRecordStore, onBack: () -> Unit, on
     if (confirmDiscard) AlertDialog(
         onDismissRequest = { confirmDiscard = false }, title = { Text("明确丢弃未完成草稿？") },
         text = { Text("只清除此手工草稿，不能撤销；不会删除已保存原文或分析。") },
-        confirmButton = { TextButton(onClick = { cache.clear(); loadError = null; confirmDiscard = false; onBack() }) { Text("丢弃草稿") } },
+        confirmButton = { TextButton(colors = ButtonDefaults.textButtonColors(contentColor = colors.poor), onClick = { cache.clear(); loadError = null; confirmDiscard = false; onBack() }) { Text("丢弃草稿") } },
         dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("保留") } },
     )
 }
 
 @Composable
 private fun ManualSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    ResearchSection(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium); content()
     } }
 }
@@ -196,7 +196,7 @@ private fun ManualField(label: String, value: String, enabled: Boolean, limit: I
 private fun ManualChoice(label: String, value: String?, choices: List<Pair<String?, String>>, enabled: Boolean, change: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        ResearchSecondary(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
             Text("$label：${choices.firstOrNull { it.first == value }?.second ?: "未选择"}")
         }
         DropdownMenu(expanded = open && enabled, onDismissRequest = { open = false }) {

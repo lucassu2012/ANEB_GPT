@@ -6,24 +6,17 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * ANEB 色板——照交接稿 `design_handoff_aneb_probe/tokens.css` 的 iOS 令牌 1:1 落地。
- *
- * 纯颜色常量表（不含语义映射；语义/分级映射见 [AnebColors] 与 Grade.kt）。视觉语言换成
- * **Apple / iOS**：系统蓝品牌（仅交互态）、iOS 语义四级色、OLED 纯黑底、连续圆角卡面。
- *
- * 命名沿用交接稿：brand=交互态、exc/good/fair/poor=四级语义、
- * a*(App 屏内层)=phone 内容区口径（深浅两套）。
- *
- * 设计取舍：四级语义色编码"好→坏"，只用于仪表/分数/分级角标；品牌系统蓝极度克制，
- * 仅交互态（GO 按钮、当前分段、主按钮、链接），几乎不与语义色同框。
+ * ANEB Classic palette. OLED black canvas, neutral charcoal surfaces, mint actions.
+ * Grade colours represent actual verdicts or warnings; ordinary stopping is not an error.
  */
 object AnebPalette {
 
-    // ---- 品牌（iOS system blue；仅交互态） ----
+    // ---- 品牌（主交互与下载/上传数据序列） ----
     object Brand {
-        val Base = Color(0xFF43E1E6) // --cyan：主测试/交互
-        val Hover = Color(0xFF67EDCC) // --mint：主交互高亮
-        val Press = Color(0xFF3EB4F1) // --blue：按压态
+        val Base = Color(0xFF69EAD4) // Classic 主动作及下载序列
+        val Upload = Color(0xFFC3A7E8) // 上传序列；不参与评分或按钮状态
+        val Hover = Color(0xFF99F2E4) // --mint：主交互高亮
+        val Press = Color(0xFF48B8A7) // --blue：按压态
         val LightBase = Color(0xFF007AFF) // 浅色 --brand
         val LightHover = Color(0xFF0A84FF)
     }
@@ -31,10 +24,10 @@ object AnebPalette {
     // ---- 四级语义色（iOS system colors；深色/浅色两调） ----
     object Semantic {
         // 深色
-        val Excellent = Color(0xFF59E493) // 优 · green
-        val Good = Color(0xFF43E1E6) // 良 · cyan
-        val Fair = Color(0xFFEFCA72) // 可 · yellow
-        val Poor = Color(0xFFEB718D) // 差 · red
+        val Excellent = Color(0xFF8FD3BC) // 优 · green
+        val Good = Color(0xFF88CBDB) // 良 · cyan
+        val Fair = Color(0xFFE6C08B) // 可 · yellow
+        val Poor = Color(0xFFEF9FA6) // 差 · red
         // 浅色（更接近 iOS 默认）
         val ExcellentLight = Color(0xFF34C759)
         val GoodLight = Color(0xFF32ADE6)
@@ -43,20 +36,20 @@ object AnebPalette {
     }
 
     /** 无效/缺失/低置信中性灰（R-10 失败样本：绝不发语义色）——iOS systemGray */
-    val Neutral = Color(0xFF7B8BA4)
+    val Neutral = Color(0xFF99999F)
     val NeutralLight = Color(0xFFAEAEB2)
 
     // ---- App 内中性色（深色 / OLED 黑；phone 内容区 a* 口径） ----
     object Dark {
-        val Background = Color(0xFF070A18) // suite.css --bg
-        val DeepBackground = Color(0xFF010207) // home.css --black
-        val Card = Color(0xE6131830) // --surface rgba(19,24,48,.9)
-        val Card2 = Color(0xD1191F3A) // --surface-2 rgba(25,31,58,.82)
-        val Ink = Color(0xFFF3F6FA) // --text
-        val Muted = Color(0xADD7E0ED) // --muted rgba(215,224,237,.68)
-        val Faint = Color(0x75C6D3E5) // --faint rgba(198,211,229,.46)
-        val Hairline = Color(0x24CADBF1) // --line rgba(202,219,241,.14)
-        val Material = Color(0xE60D1227) // 深海军蓝半透明材质
+        val Background = Color(0xFF000000)
+        val DeepBackground = Background
+        val Card = Color(0xFF121212)
+        val Card2 = Color(0xFF212121)
+        val Ink = Color(0xFFF4F4F4)
+        val Muted = Color(0xFFB2B2B7)
+        val Faint = Color(0xFF99999F)
+        val Hairline = Color(0xFF2D2D2F)
+        val Material = Color(0xF4121212)
     }
 
     // ---- App 内中性色（浅色；跟随系统深浅色；phone.lightapp 口径） ----

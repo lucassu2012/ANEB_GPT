@@ -8,12 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RadialGradient
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Environment
@@ -46,18 +42,18 @@ object PairedComparisonShareCard {
     const val HEIGHT: Int = 1350
 
     object DefaultPalette {
-        const val BG_TOP_ARGB: Int = 0xFF121A32.toInt()
-        const val BG_BOTTOM_ARGB: Int = 0xFF080B18.toInt()
-        const val CARD_ARGB: Int = 0xFF141C36.toInt()
-        const val BORDER_ARGB: Int = 0xFF26334B.toInt()
-        const val INK_ARGB: Int = 0xFFF3F6FA.toInt()
-        const val MUTED_ARGB: Int = 0xFFA3ADBF.toInt()
-        const val FAINT_ARGB: Int = 0xFF738094.toInt()
-        const val BRAND_ARGB: Int = 0xFF43E1E6.toInt()
-        const val IMPROVED_ARGB: Int = 0xFF59E493.toInt()
-        const val REGRESSED_ARGB: Int = 0xFFEB718D.toInt()
-        const val NEUTRAL_ARGB: Int = 0xFFA3ADBF.toInt()
-        const val UNAVAILABLE_ARGB: Int = 0xFF7B8BA4.toInt()
+        const val BG_TOP_ARGB: Int = 0xFF000000.toInt()
+        const val BG_BOTTOM_ARGB: Int = 0xFF000000.toInt()
+        const val CARD_ARGB: Int = 0xFF121212.toInt()
+        const val BORDER_ARGB: Int = 0xFF2D2D2F.toInt()
+        const val INK_ARGB: Int = 0xFFF4F4F4.toInt()
+        const val MUTED_ARGB: Int = 0xFFB2B2B7.toInt()
+        const val FAINT_ARGB: Int = 0xFF99999F.toInt()
+        const val BRAND_ARGB: Int = 0xFF69EAD4.toInt()
+        const val IMPROVED_ARGB: Int = 0xFF8FD3BC.toInt()
+        const val REGRESSED_ARGB: Int = 0xFFEF9FA6.toInt()
+        const val NEUTRAL_ARGB: Int = 0xFFB2B2B7.toInt()
+        const val UNAVAILABLE_ARGB: Int = 0xFF99999F.toInt()
     }
 
     data class Model(
@@ -122,39 +118,13 @@ object PairedComparisonShareCard {
 
     internal fun drawTo(canvas: Canvas, model: Model) {
         val w = WIDTH.toFloat()
-        val h = HEIGHT.toFloat()
         val margin = 72f
 
         canvas.drawColor(DefaultPalette.BG_BOTTOM_ARGB)
 
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f,
-                0f,
-                w,
-                h,
-                DefaultPalette.BG_TOP_ARGB,
-                DefaultPalette.BG_BOTTOM_ARGB,
-                Shader.TileMode.CLAMP,
-            )
-        }
-        canvas.drawRect(0f, 0f, w, h, bgPaint)
-
-        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                w * 0.84f,
-                h * 0.14f,
-                w * 0.42f,
-                Color.argb(46, 67, 225, 230),
-                Color.TRANSPARENT,
-                Shader.TileMode.CLAMP,
-            )
-        }
-        canvas.drawCircle(w * 0.84f, h * 0.14f, w * 0.42f, glowPaint)
-
         val boldType = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         val regularType = Typeface.SANS_SERIF
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { fontFeatureSettings = "tnum" }
 
         // Header
         paint.typeface = boldType
@@ -234,7 +204,7 @@ object PairedComparisonShareCard {
             if (index > 0) {
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 1.5f
-                paint.color = Color.argb(120, 38, 51, 75)
+                paint.color = DefaultPalette.BORDER_ARGB
                 canvas.drawLine(margin, y - 54f, w - margin, y - 54f, paint)
             }
             paint.style = Paint.Style.FILL

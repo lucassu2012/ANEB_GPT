@@ -43,8 +43,8 @@ android {
         applicationId = "com.aneb.probe"
         minSdk = 29 // CellInfoNr / 5G API 需要（设计文档 §5）
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.2.0"
+        versionCode = 28
+        versionName = "0.2.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "PROTOTYPE_ENGINEERING", "false")
         buildConfigField("boolean", "PROTOTYPE_RELEASE", "false")
@@ -95,6 +95,13 @@ android {
             buildConfigField("boolean", "PROTOTYPE_ENGINEERING", "true")
             buildConfigField("boolean", "PROTOTYPE_PRIVATE_CLEARTEXT", "true")
         }
+        // Parallel-installable internal candidate. Never replace an existing P40 engineering install for QA.
+        create("playlistTrial") {
+            initWith(getByName("prototypeEngineering"))
+            applicationIdSuffix = ".playlisttrial"
+            versionNameSuffix = "-playlist-trial"
+            matchingFallbacks += listOf("prototypeEngineering", "debug")
+        }
         create("prototypeRelease") {
             initWith(getByName("release"))
             matchingFallbacks += listOf("release")
@@ -121,7 +128,11 @@ android {
     }
 
     sourceSets {
+        getByName("playlistTrial").res.srcDir("src/prototypeEngineering/res")
         getByName("main") {
+            // Shared passive whole-device sampler. Do not include the diagnostic player or capture hooks.
+            java.srcDir("../../tools/business-video-review/live-panel/src")
+            java.srcDir("../../tools/business-video-review/live-panel/android")
             // 打包内置 profiles 副本（P1 范围 1：/api/v1/profiles 拉取失败时的兜底）。
             // 直接指向仓库共享目录，单一事实来源，防内置副本与服务端版本静默漂移。
             assets.srcDirs("../../profiles")

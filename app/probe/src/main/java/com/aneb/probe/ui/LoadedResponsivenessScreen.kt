@@ -38,7 +38,7 @@ import com.aneb.probe.engine.BasicSpeedResult
 import com.aneb.probe.engine.LoadedResponsiveness
 import com.aneb.probe.engine.LoadedResponsivenessSummary
 import com.aneb.probe.ui.components.AnebGlyph
-import com.aneb.probe.ui.components.AnebGradientCard
+import com.aneb.probe.ui.components.AnebDetailSection
 import com.aneb.probe.ui.components.AnebIcon
 import com.aneb.probe.ui.components.AnebMetric
 import com.aneb.probe.ui.components.AnebMetricTrio
@@ -81,7 +81,6 @@ fun LoadedResponsivenessScreen(result: BasicSpeedResult, onBack: () -> Unit) {
         ) {
             AnebTopBar(showBack = true, onBack = onBack, showMenu = false)
             AnebPageIntro(
-                eyebrow = "CONCURRENT LOAD",
                 title = "高负载并发",
                 subtitle = "边下载/传大图边用 AI 会不会卡 · 状态：${report?.status ?: result.status} · 节点 ${ProbeNodeCatalog.labelForUrl(result.serverBase)}",
                 modifier = Modifier.padding(top = 3.dp, bottom = 12.dp),
@@ -94,7 +93,7 @@ fun LoadedResponsivenessScreen(result: BasicSpeedResult, onBack: () -> Unit) {
             Spacer(Modifier.height(12.dp))
 
             if (summary == null) {
-                AnebGradientCard(Modifier.fillMaxWidth(), radius = 16.dp) {
+                AnebDetailSection(Modifier.fillMaxWidth()) {
                     Text(
                         "未能读取本次原始响应性证据。不会用旧 Basic 指标补位，请保留诊断记录。",
                         fontSize = 11.5.sp,
@@ -112,7 +111,7 @@ fun LoadedResponsivenessScreen(result: BasicSpeedResult, onBack: () -> Unit) {
                     ),
                 )
                 Spacer(Modifier.height(10.dp))
-                AnebGradientCard(Modifier.fillMaxWidth(), radius = 16.dp) {
+                AnebDetailSection(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("下载满载延迟增量（Δ）", fontSize = 11.sp, color = colors.muted)
@@ -127,7 +126,7 @@ fun LoadedResponsivenessScreen(result: BasicSpeedResult, onBack: () -> Unit) {
                 }
 
                 AnebSectionTitle("各阶段原始样本证据", Modifier.padding(top = 16.dp, start = 4.dp, bottom = 8.dp))
-                AnebGradientCard(Modifier.fillMaxWidth(), radius = 16.dp) {
+                AnebDetailSection(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         summary.stages.forEachIndexed { idx, stage ->
                             if (idx > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
@@ -150,14 +149,14 @@ fun LoadedResponsivenessScreen(result: BasicSpeedResult, onBack: () -> Unit) {
                                     Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.ink)
                                     Text(
                                         "有效 ${stage.validSampleCount} / 观察 ${stage.totalSampleCount}",
-                                        fontSize = 10.5.sp,
+                                        fontSize = 11.sp,
                                         color = if (stage.validSampleCount > 0) colors.excellent else colors.fair,
                                     )
                                 }
                                 if (stage.missingReason != null || domNote.isNotEmpty()) {
                                     Text(
                                         (stage.missingReason?.let { "证据不足：$it" } ?: "") + domNote,
-                                        fontSize = 9.5.sp,
+                                        fontSize = 11.sp,
                                         color = colors.fair,
                                         modifier = Modifier.padding(top = 2.dp),
                                     )
@@ -173,7 +172,7 @@ fun LoadedResponsivenessScreen(result: BasicSpeedResult, onBack: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (report != null && !exporting) colors.brand.copy(alpha = 0.16f) else Color(0x14FFFFFF))
+                    .background(if (report != null && !exporting) colors.brand.copy(alpha = 0.16f) else colors.surfaceMuted)
                     .border(
                         1.dp,
                         if (report != null && !exporting) colors.brand.copy(alpha = 0.45f) else colors.hairline,
@@ -212,7 +211,7 @@ fun LoadedResponsivenessScreen(result: BasicSpeedResult, onBack: () -> Unit) {
             if (exportStatus.isNotEmpty()) {
                 Text(
                     exportStatus,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     color = colors.muted,
                     modifier = Modifier.padding(top = 8.dp),
                 )
@@ -221,13 +220,13 @@ fun LoadedResponsivenessScreen(result: BasicSpeedResult, onBack: () -> Unit) {
             Spacer(Modifier.height(14.dp))
             Text(
                 "口径说明：仅限 ANEB 应用到所选节点的应用层往返测量，不产生综合分。负载样本只采用完整位于该阶段、且探测期间记录到传输字节增加的 echo；上传字节表示客户端写入，不是远端接收证明，P95 仅描述本次有效样本。",
-                fontSize = 9.5.sp,
+                fontSize = 11.sp,
                 lineHeight = 14.5.sp,
                 color = colors.faint,
             )
             Text(
                 "运行：${result.runId} · 方法：${report?.methodVersion ?: "不可用"}",
-                fontSize = 9.sp,
+                fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
                 color = colors.faint,
                 modifier = Modifier.padding(top = 6.dp, bottom = 28.dp),
@@ -267,7 +266,7 @@ private fun ConcurrentScenarioConclusionsCard(summary: LoadedResponsivenessSumma
             true to "并发负载存在轻度延迟抬升：常规 AI 对话不受影响，高敏实时语音建议避开大文件同步。"
     }
 
-    AnebGradientCard(Modifier.fillMaxWidth(), radius = 16.dp) {
+    AnebDetailSection(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text(
                 "为什么测高负载并发？3 条直接结论",
@@ -277,7 +276,7 @@ private fun ConcurrentScenarioConclusionsCard(summary: LoadedResponsivenessSumma
             )
             Text(
                 "普通测速只看空网最大带宽，但实际经常「边下载/传图边用 AI」。一旦路由器缓存膨胀，哪怕网速很高，前台对话与语音也会突然卡死。",
-                fontSize = 9.5.sp,
+                fontSize = 11.sp,
                 lineHeight = 14.5.sp,
                 color = colors.muted,
             )
@@ -303,7 +302,7 @@ private fun ScenarioConclusionRow(title: String, body: String, good: Boolean) {
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = colors.ink)
-            Text(body, fontSize = 9.5.sp, lineHeight = 14.5.sp, color = colors.muted, modifier = Modifier.padding(top = 2.dp))
+            Text(body, fontSize = 11.sp, lineHeight = 14.5.sp, color = colors.muted, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }

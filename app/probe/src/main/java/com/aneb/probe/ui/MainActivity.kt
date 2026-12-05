@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -208,6 +207,7 @@ class MainActivity : ComponentActivity() {
      */
     private sealed interface Screen {
         data object Home : Screen
+        data class HomePanel(val page: ClassicHomePage) : Screen
         data object Testing : Screen
         data object BasicTesting : Screen
         data class BasicResult(val runId: String) : Screen
@@ -218,6 +218,7 @@ class MainActivity : ComponentActivity() {
         data object MultimodalTheater : Screen
         data object Voice : Screen
         data object AppCompanion : Screen
+        data class DouyinObservation(val history: Boolean) : Screen
         data object VideoTheater : Screen
         data object Research : Screen
         data object Servers : Screen
@@ -230,7 +231,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.rgb(1, 2, 7)),
+            navigationBarStyle = SystemBarStyle.dark(getColor(com.aneb.probe.R.color.classic_window)),
         )
         super.onCreate(savedInstanceState)
         window.isNavigationBarContrastEnforced = false
@@ -299,13 +300,30 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             AnebTheme {
-                // 只消费顶部状态栏。华为三键导航模式已经从 Activity 内容窗口排除了底栏，
-                // 若再消费 navigationBars inset，会把四栏导航的点击区裁到窗口之外。
                 Surface(
                     color = AnebTheme.colors.background,
-                    modifier = Modifier.fillMaxSize().statusBarsPadding(),
+                    modifier = Modifier.fillMaxSize().anebWindowSafeArea(),
                 ) {
-                    var screen by remember { mutableStateOf<Screen>(Screen.Home) }
+                    // Preserve the handoff to a real app if Android recreates this Activity while
+                    // that app or the document picker is foreground. Legacy routes keep their fallback.
+                    var screen by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.Saver<Screen, String>(
+                        save = { if (it is Screen.DouyinObservation) if (it.history) "douyin-history" else "douyin-observe" else "home" },
+                        restore = { when (it) {
+                            "douyin-history" -> Screen.DouyinObservation(true)
+                            "douyin-observe" -> Screen.DouyinObservation(false)
+                            else -> Screen.Home
+                        } },
+                    )) { mutableStateOf<Screen>(Screen.Home) }
+                    var homeChild by remember { mutableStateOf<Pair<Screen, Screen.HomePanel>?>(null) }
+                    fun enterHomeChild(child: Screen) {
+                        homeChild = (screen as? Screen.HomePanel)?.let { child to it }
+                        screen = child
+                    }
+                    fun leaveHomeChild() {
+                        val parent = homeChild?.takeIf { it.first == screen }?.second
+                        homeChild = null
+                        screen = parent ?: Screen.Home
+                    }
                     // 底部 4-tab 外壳选中态（默认测试）；下钻只在 Home 哨兵下按 tab 决定根，
                     // 故切 tab 只发生在各 tab 根（切换前后 screen 均为 Home），子状态天然互不串扰。
                     var tab by rememberSaveable { mutableStateOf(MainTab.Test) }
@@ -609,7 +627,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     fun openServerScreen() {
-                        screen = Screen.Servers
+                        enterHomeChild(Screen.Servers)
                         refreshNodeReachability()
                     }
 
@@ -831,9 +849,9 @@ class MainActivity : ComponentActivity() {
                     // ---- ANEB_UI 四栏外壳（测试 / 结果 / 地图 / 设置）----
                     // 底栏仅在各 tab 根（screen==Home）显示；下钻屏（Testing/Result/ApiProbe/
                     // ReachBoard/Report）隐底栏、Testing 运行中保持全屏专注。contentWindowInsets 置 0：
-                    // Surface 已消费顶部状态栏，Scaffold 不再重复消费系统 Insets。
+                    // Surface 已处理整个窗口与系统栏的实际重叠，所有路由共用；Scaffold 不重复留白。
                     val atRoot = screen is Screen.Home
-                    val showMainNav = atRoot || screen is Screen.Servers
+                    val showMainNav = atRoot
                     BackHandler(
                         enabled = (screen !is Screen.Home &&
                             screen !is Screen.ApiProbe &&
@@ -862,7 +880,7 @@ class MainActivity : ComponentActivity() {
                                 screen = Screen.PrototypeMode
                             }
                             is Screen.Home -> tab = MainTab.Test
-                            else -> screen = Screen.Home
+                            else -> leaveHomeChild()
                         }
                     }
                     var mainNavigationHeightPx by remember { mutableIntStateOf(0) }
@@ -883,8 +901,10 @@ class MainActivity : ComponentActivity() {
                         ) {
                             when (val s = screen) {
                                 // ---- 各 tab 根（显底栏）：测试=Home / 历史=History / 设置=Settings ----
-                                is Screen.Home -> when (tab) {
+                                is Screen.Home, is Screen.HomePanel -> when (tab) {
                                     MainTab.Test -> HomeRoute(
+                                        page = (s as? Screen.HomePanel)?.page ?: ClassicHomePage.Test,
+                                        onPage = { screen = if (it == ClassicHomePage.Test) Screen.Home else Screen.HomePanel(it) },
                                         running = running,
                                         testMode = testMode,
                                         voiceHistoryVersion = voiceHistoryVersion,
@@ -900,6 +920,8 @@ class MainActivity : ComponentActivity() {
                                         },
                                         nodeLabel = ProbeNodeCatalog.labelForUrl(serverUrl),
                                         onStart = { requestManualRun() },
+                                        onStartDiagnostic = { requestManualRun(it) },
+                                        onOpenDouyinObservation = { if (!running) enterHomeChild(Screen.DouyinObservation(false)) },
                                         onOpenServer = ::openServerScreen,
                                         onOpenPrototype = { screen = Screen.PrototypeMode },
                                         onOpenResult = { runId ->
@@ -908,12 +930,13 @@ class MainActivity : ComponentActivity() {
                                         onOpenBasicResult = { runId ->
                                             screen = Screen.BasicResult(runId)
                                         },
-                                        onOpenVoice = { screen = Screen.Voice },
-                                        onOpenAppCompanion = { screen = Screen.AppCompanion },
-                                        onOpenProfiles = { screen = Screen.MultimodalTheater },
-                                        onOpenReachBoard = { screen = Screen.ReachBoard },
+                                        onOpenVoice = { enterHomeChild(Screen.Voice) },
+                                        onOpenAppCompanion = { enterHomeChild(Screen.AppCompanion) },
+                                        onOpenProfiles = { enterHomeChild(Screen.MultimodalTheater) },
+                                        onOpenReachBoard = { enterHomeChild(Screen.ReachBoard) },
                                     )
                                     MainTab.Results -> HistoryRoute(
+                                        onOpenDouyinHistory = { screen = Screen.DouyinObservation(true) },
                                         onOpen = { runId ->
                                             screen = Screen.Result(runId, fromHistory = true)
                                         },
@@ -1118,7 +1141,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenReachBoard = { screen = Screen.ReachBoard },
                                     showBack = true,
                                 )
-                                is Screen.ReachBoard -> ReachBoardRoute(onBack = { screen = Screen.Home })
+                                is Screen.ReachBoard -> ReachBoardRoute(onBack = ::leaveHomeChild)
                                 is Screen.Profiles -> ProfileCatalogRoute(
                                     serverUrl = serverUrl,
                                     otherRunActive = running,
@@ -1134,8 +1157,9 @@ class MainActivity : ComponentActivity() {
                                     nodeLabel = ProbeNodeCatalog.labelForUrl(serverUrl),
                                     otherRunActive = running,
                                     onOpenCatalog = { screen = Screen.Profiles },
-                                    onBack = { screen = Screen.Home },
+                                    onBack = ::leaveHomeChild,
                                 )
+                                is Screen.DouyinObservation -> DouyinObservationScreen(onBack = ::leaveHomeChild, initialHistory = s.history)
                                 is Screen.AppCompanion -> AppCompanionRoute(
                                     running = running,
                                     voiceHistoryVersion = voiceHistoryVersion,
@@ -1147,7 +1171,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenReachBoard = { screen = Screen.ReachBoard },
                                     onOpenResearchRecords = { screen = Screen.Research },
                                     onOpenVideoTheater = { screen = Screen.VideoTheater },
-                                    onBack = { screen = Screen.Home },
+                                    onBack = ::leaveHomeChild,
                                 )
                                 is Screen.VideoTheater -> VideoTheaterRoute(
                                     serverUrl = serverUrl,
@@ -1181,7 +1205,7 @@ class MainActivity : ComponentActivity() {
                                     onExportCsv = {
                                         exportVoiceRecords("csv", "text/csv", VoiceFormat::buildCsv)
                                     },
-                                    onBack = { screen = Screen.Home },
+                                    onBack = ::leaveHomeChild,
                                 )
                                 is Screen.Servers -> ServerScreen(
                                     currentUrl = serverUrl,
@@ -1198,7 +1222,7 @@ class MainActivity : ComponentActivity() {
                                         screen = Screen.Home
                                         tab = MainTab.Settings
                                     },
-                                    onBack = { screen = Screen.Home },
+                                    onBack = ::leaveHomeChild,
                                 )
                                 is Screen.Share -> SharePreviewScreen(
                                     model = s.model,
@@ -1280,6 +1304,8 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun HomeRoute(
+        page: ClassicHomePage,
+        onPage: (ClassicHomePage) -> Unit,
         running: Boolean,
         testMode: AnebTestMode,
         voiceHistoryVersion: Int,
@@ -1288,6 +1314,8 @@ class MainActivity : ComponentActivity() {
         connectionLabel: String,
         nodeLabel: String,
         onStart: () -> Unit,
+        onStartDiagnostic: (AnebTestMode) -> Unit,
+        onOpenDouyinObservation: () -> Unit,
         onOpenServer: () -> Unit,
         onOpenPrototype: () -> Unit,
         onOpenResult: (String) -> Unit,
@@ -1319,6 +1347,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         HomeScreen(
+            page = page,
+            onPage = onPage,
             lastRun = lastRun,
             lastBasicRun = lastBasicRun,
             testMode = testMode,
@@ -1328,6 +1358,8 @@ class MainActivity : ComponentActivity() {
             connectionLabel = connectionLabel,
             nodeLabel = nodeLabel,
             onStart = onStart,
+            onStartDiagnostic = onStartDiagnostic,
+            onOpenDouyinObservation = onOpenDouyinObservation,
             onOpenServer = onOpenServer,
             onOpenPrototype = onOpenPrototype,
             onOpenLastResult = onOpenResult,
@@ -1502,6 +1534,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun HistoryRoute(
+        onOpenDouyinHistory: () -> Unit,
         onOpen: (String) -> Unit,
         onOpenBasic: (String) -> Unit,
         onOpenVoice: () -> Unit,
@@ -1565,6 +1598,7 @@ class MainActivity : ComponentActivity() {
             onBack = onBack,
             showBack = showBack,
             onOpenResearch = { researchOpen = true },
+            onOpenDouyinHistory = onOpenDouyinHistory,
             voiceResults = history.voiceResults,
             onOpenVoice = onOpenVoice,
             scenariosByRunId = history.scenariosByRunId,

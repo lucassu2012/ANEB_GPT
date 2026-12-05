@@ -64,9 +64,9 @@ object AiScenarioAdvisor {
             val cmp = if (higherBetter) "≥" else "≤"
             val m = validMeasured?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "—"
             val mark = when (met) {
-                true -> "✓"
-                false -> "✗"
-                null -> "?"
+                true -> "，达标"
+                false -> "，未达标"
+                null -> "，无法判定"
             }
             return "$label$cmp${trim(threshold)}$unit(实测$m$mark)"
         }

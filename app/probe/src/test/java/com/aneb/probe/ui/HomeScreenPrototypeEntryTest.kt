@@ -94,7 +94,7 @@ class HomeScreenPrototypeEntryTest {
 
             val texts = collectTexts(composeView)
             assertFalse("Public release HomeScreen must hide PROTOTYPE capsule: $texts", texts.contains("PROTOTYPE"))
-            assertTrue(texts.any { it.contains("评估网络是否适合 AI 对话") })
+            assertTrue(texts.contains("选择一个应用"))
             assertFalse(started)
         } finally {
             controller.destroy()
@@ -146,7 +146,7 @@ class HomeScreenPrototypeEntryTest {
     }
 
     @Test
-    fun `HomeScreen surfaces and wires all 4 signature AI and app feature cards directly on screen 1`() {
+    fun `HomeScreen opens independent specialties then wires all four destinations`() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java)
         val activity = controller.get()
 
@@ -154,11 +154,13 @@ class HomeScreenPrototypeEntryTest {
         var openedAppCompanion = false
         var openedProfiles = false
         var openedReach = false
+        var requested = ClassicHomePage.Test
 
-        val composeView = ComposeView(activity).apply {
+        fun destination(page: ClassicHomePage) = ComposeView(activity).apply {
             setContent {
                 AnebTheme(reducedMotion = true) {
                     HomeScreen(
+                        page = page, onPage = { requested = it },
                         lastRun = null,
                         lastBasicRun = null,
                         testMode = AnebTestMode.TOKEN_EXPERIENCE,
@@ -182,12 +184,19 @@ class HomeScreenPrototypeEntryTest {
             }
         }
         try {
-            activity.setContentView(composeView)
+            val root = destination(ClassicHomePage.Test)
+            activity.setContentView(root)
             controller.setup()
+            idleMain()
+            assertFalse(collectTexts(root).contains("实时 AI 语音"))
+            assertTrue(clickNodeWithText(root,"独立专项"))
+            assertTrue(requested == ClassicHomePage.Features)
+            val composeView = destination(requested)
+            activity.setContentView(composeView)
             idleMain()
 
             assertTrue(clickNodeWithText(composeView, "实时 AI 语音"))
-            assertTrue(clickNodeWithText(composeView, "抖音 / 豆包体验"))
+            assertTrue(clickNodeWithText(composeView, "抖音 / 豆包体验伴侣"))
             assertTrue(clickNodeWithText(composeView, "多模态 AI 轨迹"))
             assertTrue(clickNodeWithText(composeView, "主流 AI 直连测通"))
             idleMain()

@@ -247,12 +247,12 @@ fun PrivateSdkObservationReaderScreen(onBack: () -> Unit) {
             TextButton(onClick = { leave(onBack) }, enabled = !busy && !choosing) { Text("返回研究记录") }
             TextButton(onClick = { leave { action { controller.showList() } } }, enabled = !busy && !choosing) { Text("本机列表") }
         }
-        Text("私有历史观察卡", style = MaterialTheme.typography.headlineSmall, color = colors.ink)
+        com.aneb.probe.ui.components.AnebPageIntro(title = "私有历史观察卡")
         Text("历史私有输入／本机副本 · 输入声明未核验 · 不是正式网络结论", color = colors.muted,
             style = MaterialTheme.typography.bodySmall)
         Text(state.notice, color = colors.ink, modifier = Modifier.padding(vertical = 8.dp))
         if (busy || choosing) LinearProgressIndicator(Modifier.fillMaxWidth())
-        OutlinedButton(enabled = !busy && !choosing, onClick = {
+        ResearchSecondary(enabled = !busy && !choosing, onClick = {
             leave {
                 state = controller.clearSelection("等待单文件选择；不会自动保存")
                 choosing = true
@@ -267,7 +267,7 @@ fun PrivateSdkObservationReaderScreen(onBack: () -> Unit) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 80.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Card(Modifier.fillMaxWidth()) {
+                ResearchSection(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("阅读边界", style = MaterialTheme.typography.titleSmall)
                         Text("SDK checked=false/true 是字面字段，不判定模式 ON/OFF、backend 或网络表现；不计算 TTFT、RPI 或其它指标。", style = MaterialTheme.typography.bodySmall)
@@ -280,7 +280,7 @@ fun PrivateSdkObservationReaderScreen(onBack: () -> Unit) {
             if (document == null) {
                 if (state.entries.isEmpty()) item { Text("暂无已保存的私有副本。先选择文件预览，再确认保存。", color = colors.muted) }
                 items(state.entries, key = { it.id }) { entry ->
-                    Card(Modifier.fillMaxWidth()) {
+                    ResearchSection(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
                             Text(if (entry.error == null) "已保存私有副本" else "无法读取的私有副本", style = MaterialTheme.typography.titleSmall)
                             SelectionContainer { Text("SHA-256：${entry.id}", style = MaterialTheme.typography.bodySmall) }
@@ -295,12 +295,12 @@ fun PrivateSdkObservationReaderScreen(onBack: () -> Unit) {
                     Text(if (state.saved) "已保存本机副本" else "未保存预览", style = MaterialTheme.typography.titleMedium)
                     SelectionContainer { Text("文件 SHA-256：${document.id}", style = MaterialTheme.typography.bodySmall) }
                     Text("原字节：${document.byteCount} B；SHA 不认证输入声明。", style = MaterialTheme.typography.bodySmall)
-                    if (!state.saved) Button(onClick = { confirmSave = true },
+                    if (!state.saved) ResearchPrimary(onClick = { confirmSave = true },
                         enabled = !busy && !choosing && (!document.requiresImage || document.image != null)) { Text("确认保存原字节到本机") }
                     if (document.requiresImage && document.image == null) Text("先选择与声明匹配的 PNG，才能保存这张观察卡。", color = colors.muted)
                 }
                 item {
-                    Card(Modifier.fillMaxWidth()) {
+                    ResearchSection(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("历史原图 · 由你明确选取", style = MaterialTheme.typography.titleMedium)
                             if (attachment == null) {
@@ -314,7 +314,7 @@ fun PrivateSdkObservationReaderScreen(onBack: () -> Unit) {
                                     Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 640.dp), contentScale = ContentScale.Fit)
                                 else Text(if (decodingImage) "正在解码显示…" else "显示解码失败；没有展示旧图。", color = colors.muted)
                             }
-                            OutlinedButton(enabled = !busy && !choosing && document.root["visible_witness"] is JsonObject, onClick = {
+                            ResearchSecondary(enabled = !busy && !choosing && document.root["visible_witness"] is JsonObject, onClick = {
                                 state = controller.clearImage("等待明确选择 PNG；旧图已清除，不会自动保存")
                                 choosing = true
                                 try { imagePicker.launch(arrayOf("image/png")) }
@@ -329,7 +329,7 @@ fun PrivateSdkObservationReaderScreen(onBack: () -> Unit) {
                 }
                 // Display paths are labels, not unique IDs (unknown JSON keys may contain dots).
                 items(PrivateSdkObservationPresentation.fields(document.root)) { field ->
-                    Card(Modifier.fillMaxWidth()) {
+                    ResearchSection(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
                             Text("${field.path} · ${field.type}", style = MaterialTheme.typography.titleSmall)
                             SelectionContainer {

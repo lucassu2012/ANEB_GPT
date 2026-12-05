@@ -93,13 +93,13 @@ internal fun ManualResearchMediaAttachment(
         } else {
             Text(notice, style = MaterialTheme.typography.bodySmall)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            OutlinedButton(enabled = enabled && !busy, onClick = {
+            ResearchSecondary(enabled = enabled && !busy, onClick = {
                 playbackOwner.stop()
                 selectedUri = null
                 choosingTarget = target
                 picker.launch(arrayOf("video/mp4"))
             }) { Text("选择本条对应原始 MP4") }
-            if (savedAvailable) Button(enabled = enabled && !busy, onClick = {
+            if (savedAvailable) ResearchPrimary(enabled = enabled && !busy, onClick = {
                 val request = playbackOwner.request(target.first, target.second)
                 playbackRequest = request
                 busy = true

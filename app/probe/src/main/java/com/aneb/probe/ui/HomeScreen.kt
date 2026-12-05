@@ -1,16 +1,24 @@
 package com.aneb.probe.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,16 +35,29 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,7 +69,6 @@ import com.aneb.probe.data.TestRun
 import com.aneb.probe.data.VoiceResultEntity
 import com.aneb.probe.engine.AnebTestMode
 import com.aneb.probe.ui.components.AnebGlyph
-import com.aneb.probe.ui.components.AnebGradientCard
 import com.aneb.probe.ui.components.AnebIcon
 import com.aneb.probe.ui.components.AnebWordmark
 import com.aneb.probe.ui.components.pressable
@@ -73,9 +93,7 @@ internal fun shouldShowPrototypeEntry(
 
 /**
  * 首页：AI 与热门应用网络体验一级工作台。
- * 首屏直接暴露核心模式（AI 对话/编码 · 抗负载响应 · 基础/抖音）与四大特色直达入口
- * （实时 AI 语音 Profile 4 · 抖音/豆包体验伴侣 · 多模态 AI 轨迹 v2 · 主流 AI 直连测通），
- * 摆脱普通 Speedtest 单纯测带宽的局限。
+ * 真实 App 场景与 ANEB 网络诊断分开选择；诊断数据不解释为第三方 App 实测。
  */
 @Composable
 fun HomeScreen(
@@ -98,11 +116,38 @@ fun HomeScreen(
     onOpenAppCompanion: (() -> Unit)? = null,
     onOpenProfiles: (() -> Unit)? = null,
     onOpenReachBoard: (() -> Unit)? = null,
+    page: ClassicHomePage = ClassicHomePage.Test,
+    onPage: (ClassicHomePage) -> Unit = {},
+    onOpenDouyinObservation: () -> Unit = {},
+    onStartDiagnostic: (AnebTestMode) -> Unit = { onTestModeChange(it); onStart() },
+    fixedPlayerContent: @Composable (() -> Unit) -> Unit = { back -> DouyinFixedPlayerPanel(onBack = back) },
 ) {
     val colors = AnebTheme.colors
+    var scenario by rememberSaveable { mutableStateOf(HomeAppScenario.DOUYIN_SWIPE) }
+    // A remembered category is not an instruction to connect to a third-party player.
+    // Never save playback intent or resume it after leaving this screen.
+    var explicitChoice by remember(page, running) { mutableStateOf<HomeAppScenario?>(null) }
+    if (page == ClassicHomePage.FixedPlayer) {
+        val leave = { onPage(ClassicHomePage.Test) }
+        BackHandler(onBack = leave)
+        if (running) {
+            androidx.compose.runtime.LaunchedEffect(Unit) { leave() }
+        } else {
+            fixedPlayerContent(leave)
+        }
+        return
+    }
+    val aiSelection = rememberSaveable { mutableStateOf(HomeAppScenario.DEEPSEEK_TEXT) }
+    val videoSelection = rememberSaveable { mutableStateOf(HomeAppScenario.DOUYIN_SWIPE) }
+    val voiceSelection = rememberSaveable { mutableStateOf(HomeAppScenario.DOUBAO_VOICE) }
+    fun selectionFor(service: HomeService) = when (service) {
+        HomeService.AI -> aiSelection
+        HomeService.VIDEO -> videoSelection
+        HomeService.VOICE -> voiceSelection
+    }
     val voiceBadge = remember(lastVoiceRun) {
         if (lastVoiceRun == null) {
-            "豆包语音同口径"
+            null
         } else {
             val (mouthEar, _) = VoiceFormat.primaryMouthEar(lastVoiceRun.mouthEarProxyMs, lastVoiceRun.mouthEarBudgetMs)
             mouthEar?.takeIf { it.isFinite() }?.let { "口到耳 ${it.roundToInt()}ms" } ?: "已测 Profile 4"
@@ -112,576 +157,303 @@ fun HomeScreen(
         when {
             lastBasicRun?.downloadMbps != null -> "抖音·${BusinessExperienceEvaluator.evaluateDouyin(lastBasicRun).badge}"
             lastRun?.aqsScore != null -> "豆包·${BusinessExperienceEvaluator.evaluateDoubaoChat(lastRun).badge}"
-            else -> "校准模型+真机"
+            else -> null
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AnebPalette.Dark.DeepBackground),
-    ) {
+    val connection = rememberCurrentTransport()
+    val hardware = listOf(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
+        .filter { it.isNotBlank() && it != "unknown" }.distinct().joinToString(" ")
+    BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
+        val windowHeight = maxHeight
+        // The ring's original formula is 45% of window width (hero inner width + 34dp padding).
+        // Compute it here so returning from the player needs no nested measure-time subcomposition.
+        val ringDiameter = (maxWidth * 0.45f).coerceIn(120.dp, 216.dp)
+        val bottomSpace = if (page == ClassicHomePage.Test) 76.dp else 20.dp
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 92.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .heightIn(min = windowHeight).padding(start = 17.dp, end = 17.dp, bottom = bottomSpace),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // ---- 顶栏 ----
-            Box(Modifier.fillMaxWidth().height(50.dp)) {
-                AnebWordmark(Modifier.align(Alignment.Center))
-                if (showPrototypeEntry) {
-                    Text(
-                        "PROTOTYPE",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        color = colors.brand,
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0x1F32D9F5))
-                            .border(1.dp, colors.brand.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
-                            .pressable(onClick = onOpenPrototype)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
+            Box(Modifier.fillMaxWidth().heightIn(min = 49.dp)) {
+                Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+                    HomeIcon(HomeMark.Brand, colors.ink, 18.dp)
+                    Spacer(Modifier.width(5.dp))
+                    Text("ANEB", color = colors.ink, fontSize = 17.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Medium)
+                }
+                if (page != ClassicHomePage.Test) {
+                    Box(Modifier.align(Alignment.CenterStart).size(48.dp)
+                        .semantics { contentDescription = "返回测试首页" }
+                        .clickable(role = Role.Button) { onPage(ClassicHomePage.Test) }, contentAlignment = Alignment.CenterStart) {
+                        HomeIcon(HomeMark.Back, colors.ink, 22.dp)
+                    }
+                } else if (showPrototypeEntry) {
+                    Text("PROTOTYPE", color = colors.brand, fontSize = 10.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.align(Alignment.CenterEnd).clickable(role = Role.Button, onClick = onOpenPrototype)
+                            .heightIn(min = 48.dp).padding(vertical = 15.dp))
                 }
             }
-
-            Spacer(Modifier.height(6.dp))
-            TestModeSwitch(
-                selected = testMode,
-                enabled = !running,
-                onSelect = onTestModeChange,
-            )
-
-            Spacer(Modifier.height(10.dp))
-            ActiveModePreviewStrip(testMode = testMode)
-
-            Spacer(Modifier.height(14.dp))
-            IdleStartRing(testMode = testMode, running = running, onStart = onStart)
-
-            Text(
-                when (testMode) {
-                    AnebTestMode.NETWORK_RESPONSIVENESS ->
-                        "模拟后台下载或传大图时，前台聊 AI / 打语音会不会突然变卡（测延迟膨胀 Δ）"
-                    AnebTestMode.NETWORK_BASIC ->
-                        "测下载、上传、Ping、抖动，并按实机校准拐点评估抖音 1080P 与 6 大 AI 场景"
-                    AnebTestMode.TOKEN_EXPERIENCE ->
-                        "评估网络是否适合 AI 对话、编码、豆包流畅吐字和文件上传"
-                },
-                fontSize = 10.sp,
-                lineHeight = 15.sp,
-                textAlign = TextAlign.Center,
-                color = colors.muted,
-                modifier = Modifier.padding(top = 10.dp, start = 12.dp, end = 12.dp),
-            )
-
-            notice?.let {
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xF2121829))
-                        .border(1.dp, colors.fair.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(colors.fair))
-                    Spacer(Modifier.width(8.dp))
-                    Text(it, fontSize = 10.5.sp, color = colors.ink)
-                }
-            }
-
-            // ---- 清晰视觉分隔：以下为独立专项剧场（不随上方模式切换）----
-            Spacer(Modifier.height(16.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    "独立专项实测（不随上方切换）",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.ink,
-                )
-                Text(
-                    "一键直达专页",
-                    fontSize = 9.5.sp,
-                    color = colors.faint,
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                FeatureQuickCard(
-                    glyph = AnebGlyph.Voice,
-                    accent = colors.excellent,
-                    title = "实时 AI 语音",
-                    badge = voiceBadge,
-                    subtitle = "10Hz 实时抖动示波 · 8 轮可点查",
-                    enabled = onOpenVoice != null,
-                    onClick = { onOpenVoice?.invoke() },
-                    modifier = Modifier.weight(1f),
-                )
-                FeatureQuickCard(
-                    glyph = AnebGlyph.Video,
-                    accent = colors.brand,
-                    title = "抖音 / 豆包体验",
-                    badge = appBadge,
-                    subtitle = "真视频流压测 · 拐点评估 · 真机对照",
-                    enabled = onOpenAppCompanion != null,
-                    onClick = { onOpenAppCompanion?.invoke() },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Spacer(Modifier.height(9.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                FeatureQuickCard(
-                    glyph = AnebGlyph.Image,
-                    accent = colors.brand2,
-                    title = "多模态 AI 轨迹",
-                    badge = "~25s 三模态",
-                    subtitle = "文本/1MB文档/5MB高清图实时实战",
-                    enabled = onOpenProfiles != null,
-                    onClick = { onOpenProfiles?.invoke() },
-                    modifier = Modifier.weight(1f),
-                )
-                FeatureQuickCard(
-                    glyph = AnebGlyph.Pulse,
-                    accent = colors.fair,
-                    title = "主流 AI 直连测通",
-                    badge = "REACH",
-                    subtitle = "豆包 · DeepSeek · Kimi 握手",
-                    enabled = onOpenReachBoard != null,
-                    onClick = { onOpenReachBoard?.invoke() },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            // ---- 节点与上次成绩状态卡 ----
-            Spacer(Modifier.height(12.dp))
-            AnebGradientCard(Modifier.fillMaxWidth(), radius = 18.dp) {
-                Column(Modifier.padding(vertical = 4.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pressable(onClick = onOpenServer)
-                            .padding(horizontal = 14.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        NetworkGlyph()
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                connectionLabel,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = colors.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                "$nodeLabel · 真实测试节点",
-                                fontSize = 10.sp,
-                                color = colors.muted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+            if (page != ClassicHomePage.Test) {
+                if (page == ClassicHomePage.Diagnostics) {
+                    Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                        Text("网络诊断", fontSize = 26.sp, lineHeight = 32.sp, color = colors.ink)
+                        Text("由 ANEB 节点执行，不是第三方 App 实测。选择项目开始诊断。",
+                            Modifier.padding(top = 5.dp, bottom = 16.dp), fontSize = 13.sp, lineHeight = 20.sp, color = colors.muted)
+                        listOf(
+                            Triple(AnebTestMode.NETWORK_BASIC, "基础测速", "测量上传、下载、时延和抖动"),
+                            Triple(AnebTestMode.NETWORK_RESPONSIVENESS, "高负载并发", "比较空闲、下载和上传负载下的响应"),
+                            Triple(AnebTestMode.TOKEN_EXPERIENCE, "AI 对话 / 编码仿真", "观察受控节点的文本、编码和多模态传输"),
+                        ).forEach { (mode, title, detail) ->
+                            InfoRow(HomeMark.Config, title, detail, { onStartDiagnostic(mode) }, enabled = !running)
+                            HomeLine()
                         }
-                        Text(
-                            "更换节点 ›",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.brand,
-                        )
+                        if (testMode.isBasic && lastBasicRun != null) {
+                            InfoRow(HomeMark.Record, "上次网络诊断", "查看已保存的基础测速或负载结果", { onOpenLastBasicResult(lastBasicRun.runId) })
+                        } else if (lastRun != null) {
+                            InfoRow(HomeMark.Record, "上次节点测试", "查看已保存的节点结果", { onOpenLastResult(lastRun.runId) })
+                        }
                     }
-
-                    if (testMode.isBasic && lastBasicRun != null) {
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(colors.hairline))
-                        val down = lastBasicRun.downloadMbps?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "—"
-                        val up = lastBasicRun.uploadMbps?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "—"
-                        SheetDetailRow(
-                            symbol = "↕",
-                            label = if (lastBasicRun.profileId == com.aneb.probe.engine.NetworkSpeedEngine.RESPONSIVENESS_PROFILE_ID)
-                                "上次高负载并发" else "上次基础 / 抖音测速",
-                            value = "↓ $down  ↑ $up Mbps",
-                            action = "查看",
-                            onAction = { onOpenLastBasicResult(lastBasicRun.runId) },
-                        )
-                    } else if (lastRun != null && testMode == AnebTestMode.TOKEN_EXPERIENCE) {
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(colors.hairline))
-                        val grade = lastRun.aqsScore?.let { Grade.fromAqsScore(it) }
-                        SheetDetailRow(
-                            symbol = "↗",
-                            label = "上次 AI 体验成绩",
-                            value = "${lastRun.aqsScore?.roundToInt() ?: "—"} 分 · ${grade?.labelFriendly ?: "未完成"}",
-                            action = "查看",
-                            onAction = { onOpenLastResult(lastRun.runId) },
-                        )
+                    return@Column
+                }
+                val features = page == ClassicHomePage.Features
+                val left = Modifier.fillMaxWidth()
+                Spacer(Modifier.height(14.dp))
+                Text(if (features) "ANEB / EXPLORE" else "CONNECTION", modifier = left,
+                    fontSize = 10.sp, color = colors.brand, letterSpacing = 1.3.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (features) "特色测试" else "当前连接", modifier = left.padding(top = 3.dp),
+                    color = colors.ink, fontSize = 26.sp, lineHeight = 32.sp)
+                Text(if (features) "按要回答的问题选择入口。" else "设备报告的连接类型，不代表实测网络质量。",
+                    modifier = left.padding(top = 4.dp, bottom = 20.dp), color = colors.muted, fontSize = 13.sp, lineHeight = 21.sp)
+                if (features) {
+                    for (feature in listOf(
+                        HomeFeature(HomeMark.Voice,"实时 AI 语音","看口到耳时延和逐轮抖动",voiceBadge,onOpenVoice),
+                        HomeFeature(HomeMark.Video,"抖音 / 豆包体验伴侣","区分网络估算与真实 App 观察",appBadge,onOpenAppCompanion),
+                        HomeFeature(HomeMark.Record,"抖音上滑观察（手动）","旧版手动录屏与标记，不是固定作品测试",null,if (running) null else onOpenDouyinObservation),
+                        HomeFeature(HomeMark.Layer,"多模态 AI 轨迹","看文本、文档与图像任务视窗",null,onOpenProfiles),
+                        HomeFeature(HomeMark.Link,"主流 AI 直连测通","只核对连接握手，不评价回答快慢",null,onOpenReachBoard),
+                    )) {
+                        InfoRow(feature.icon,feature.title,listOfNotNull(feature.summary,feature.badge).joinToString(" · "),
+                            onClick = feature.open, ring = false, enabled = feature.open != null)
+                        HomeLine()
+                    }
+                } else {
+                    InfoRow(HomeMark.Wifi,"当前承载",connection); HomeLine()
+                    InfoRow(HomeMark.Device,"设备",hardware.ifBlank { "设备型号不可用" }); HomeLine()
+                    InfoRow(HomeMark.Config,"测试接入策略",connectionLabel); HomeLine()
+                    InfoRow(HomeMark.Globe,"测试节点",nodeLabel,onClick = onOpenServer)
+                }
+                return@Column
+            }
+            Spacer(Modifier.height(6.dp))
+            HomeCategorySwitch(scenario.service, !running) { service ->
+                if (service != scenario.service) {
+                    explicitChoice = null
+                    selectionFor(scenario.service).value = scenario
+                    scenario = selectionFor(service).value
+                }
+            }
+            Row(Modifier.fillMaxWidth().selectableGroup().padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                HomeAppScenario.entries.filter { it.service == scenario.service }.forEach { choice ->
+                    val active = choice == scenario && (choice != HomeAppScenario.DOUYIN_SWIPE || explicitChoice == choice)
+                    Box(Modifier.selectable(active, !running, Role.RadioButton) {
+                        scenario = choice
+                        explicitChoice = choice
+                    }
+                        .heightIn(min = 48.dp).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
+                        Text(choice.app, modifier = Modifier.clip(CircleShape)
+                            .background(if (active) colors.surfaceMuted else Color.Transparent)
+                            .padding(horizontal = 13.dp, vertical = 5.dp),
+                            color = if (active) colors.ink else colors.muted, fontSize = 14.sp, lineHeight = 19.sp)
                     }
                 }
             }
+            // The HTML lets the launch region take the spare height; keep the info rows anchored near the navigation.
+            val hero = (windowHeight - 466.dp).coerceIn(220.dp, 500.dp)
+            Column(Modifier.fillMaxWidth().heightIn(min=hero).padding(vertical=16.dp),
+                horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center) {
+                val awaitingApp = scenario == HomeAppScenario.DOUYIN_SWIPE && explicitChoice == null
+                val heading = if (awaitingApp) "选择一个应用" else scenario.caption
+                val canStart = scenario.showsOfficialPlayer(explicitChoice, running)
+                IdleStartRing(heading, ringDiameter, running, available = canStart, awaitingApp = awaitingApp) {
+                    if (canStart) onPage(ClassicHomePage.FixedPlayer)
+                }
+                Text(heading, Modifier.padding(top=12.dp), color=colors.ink,
+                    fontSize=16.sp,lineHeight=22.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Center)
+                Text(if (awaitingApp) "先选择抖音，再点 GO 开始测试"
+                     else if (canStart) "点 GO 进入测试，使用官方播放键播放"
+                     else "此场景尚未接入真实 App 实测",
+                    Modifier.padding(top=3.dp),color=colors.muted,fontSize=12.sp,lineHeight=18.sp,textAlign=TextAlign.Center)
+            }
+            notice?.let { Text(it,Modifier.fillMaxWidth().padding(vertical=6.dp),color=colors.fair,fontSize=13.sp) }
+            InfoRow(HomeMark.Config,"网络诊断","基础测速 · 高负载并发 · AI 节点仿真",onClick={onPage(ClassicHomePage.Diagnostics)})
+            HomeLine()
+            InfoRow(HomeMark.Wifi,connection,hardware.ifBlank { "当前连接" },onClick={ onPage(ClassicHomePage.Connection) })
+            HomeLine()
+            InfoRow(HomeMark.Config,"独立专项","实时语音 · 抖音 / 豆包 · 多模态 · 直连测通",
+                onClick={onPage(ClassicHomePage.Features)}, highlighted=true)
         }
     }
 }
 
+enum class ClassicHomePage { Test, Features, Connection, Diagnostics, FixedPlayer }
+
+private enum class HomeMark(val path: String) {
+    Brand("M2 17l6-11 4 7 3-5 6 10 M6 15h5"), Globe("M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M2 12h20 M12 2c5 5 5 15 0 20-5-5-5-15 0-20"),
+    Wifi("M2 8q10-8 20 0 M5 12q7-6 14 0 M8.5 16q3.5-3 7 0 M12 19h.01"), Config("M3 7h16l-3-3 M21 16H5l3 3"),
+    Record("M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7 12l3 3 7-7"), Next("M9 5l7 7-7 7"), Back("M15 4l-8 8 8 8"),
+    Voice("M3 10v4 M7 6v12 M12 3v18 M17 7v10 M21 10v4"),
+    Video("M3 5h18v14H3z M10 9l5 3-5 3z"), Layer("M2 8l10-5 10 5-10 5z M2 12l10 5 10-5 M2 16l10 5 10-5"),
+    Link("M10 7l2-2a4 4 0 0 1 6 6l-3 3 M14 17l-2 2a4 4 0 0 1-6-6l3-3 M8 16l8-8"),
+    Device("M7 2h10v20H7z M10 19h4")
+}
+private data class HomeFeature(val icon:HomeMark,val title:String,val summary:String,val badge:String?,val open:(()->Unit)?)
+
 @Composable
-private fun FeatureQuickCard(
-    glyph: AnebGlyph,
-    accent: Color,
-    title: String,
-    badge: String,
-    subtitle: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = AnebTheme.colors
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xE0171D38), Color(0xE80C1023)),
-                ),
-            )
-            .border(1.dp, accent.copy(alpha = if (enabled) 0.28f else 0.12f), RoundedCornerShape(16.dp))
-            .pressable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            AnebIcon(glyph = glyph, tint = accent, size = 16.dp)
-            Text(
-                badge,
-                fontSize = 8.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = accent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.13f))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
+private fun HomeIcon(mark:HomeMark,tint:Color,size:androidx.compose.ui.unit.Dp) {
+    val path = remember(mark) { PathParser().parsePathString(mark.path).toPath() }
+    Canvas(Modifier.size(size)) {
+        val factor=this.size.minDimension/24f
+        withTransform({ scale(factor,factor,Offset.Zero) }) {
+            drawPath(path,tint,style=Stroke(width=1.55f,cap=StrokeCap.Round,join=StrokeJoin.Round))
         }
-        Spacer(Modifier.height(7.dp))
-        Text(
-            title,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            subtitle,
-            fontSize = 9.sp,
-            lineHeight = 13.sp,
-            color = colors.muted,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 3.dp),
-        )
     }
 }
 
+@Composable private fun HomeLine() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(AnebTheme.colors.hairline))
+}
+
+@Composable private fun InfoRow(mark:HomeMark,title:String,description:String,onClick:(()->Unit)?=null,highlighted:Boolean=false,ring:Boolean=true,enabled:Boolean=true) {
+    val colors=AnebTheme.colors
+    val modifier=if(onClick!=null) Modifier.clickable(enabled=enabled,role=Role.Button,onClick=onClick) else Modifier
+    Row(Modifier.fillMaxWidth().then(modifier).heightIn(min=50.dp).padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically) {
+        Box(if(ring) Modifier.size(30.dp).border(1.dp,colors.muted.copy(alpha = .52f),CircleShape) else Modifier.size(26.dp),contentAlignment=Alignment.Center) {
+            HomeIcon(mark,if(highlighted) colors.brand else colors.muted,if(ring) 17.dp else 20.dp)
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title,fontSize=15.sp,lineHeight=20.sp,fontWeight=FontWeight.Medium,color=colors.ink)
+            Spacer(Modifier.height(2.dp))
+            Text(description,fontSize=11.sp,lineHeight=16.sp,color=colors.muted)
+        }
+        if(onClick!=null){Spacer(Modifier.width(8.dp));HomeIcon(HomeMark.Next,colors.muted,15.dp)}
+    }
+}
+
+// Read the default route, not the user's test transport preference. No active network probing.
+@Composable private fun rememberCurrentTransport():String {
+    val context=LocalContext.current
+    val cm=remember(context){context.getSystemService(android.net.ConnectivityManager::class.java)}
+    fun read():String = try {
+        val caps=cm?.getNetworkCapabilities(cm.activeNetwork)
+        when {
+            cm == null -> "连接信息不可用"
+            caps == null -> "无可用连接"
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) -> "VPN 连接"
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "蜂窝网络"
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "以太网"
+            else -> "其他连接"
+        }
+    } catch (_:SecurityException){ "连接信息不可用" }
+    val transport=remember(cm){ mutableStateOf(read()) }
+    DisposableEffect(cm) {
+        val main=android.os.Handler(android.os.Looper.getMainLooper())
+        var watching=true
+        val callback=object:android.net.ConnectivityManager.NetworkCallback(){
+            private fun refresh(){main.post { if(watching) transport.value=read() }}
+            override fun onAvailable(network:android.net.Network){refresh()}
+            override fun onLost(network:android.net.Network){refresh()}
+            override fun onCapabilitiesChanged(network:android.net.Network,c:android.net.NetworkCapabilities){refresh()}
+        }
+        val registered=runCatching { cm?.registerDefaultNetworkCallback(callback); cm!=null }.getOrDefault(false)
+        onDispose { watching=false; if(registered) runCatching { cm?.unregisterNetworkCallback(callback) }; Unit }
+    }
+    return transport.value
+}
+
 @Composable
-private fun TestModeSwitch(
-    selected: AnebTestMode,
+private fun HomeCategorySwitch(
+    selected: HomeService,
     enabled: Boolean,
-    onSelect: (AnebTestMode) -> Unit,
+    onSelect: (HomeService) -> Unit,
 ) {
     val colors = AnebTheme.colors
-    val orderedModes = listOf(
-        AnebTestMode.TOKEN_EXPERIENCE to "AI 对话/编码",
-        AnebTestMode.NETWORK_RESPONSIVENESS to "高负载并发",
-        AnebTestMode.NETWORK_BASIC to "基础/抖音",
+    val modes = HomeService.entries.map { it to it.title }
+    val reduced = LocalReducedMotion.current
+    val indicator = animateFloatAsState(
+        targetValue = modes.indexOfFirst { it.first == selected }.coerceAtLeast(0).toFloat(),
+        animationSpec = if (reduced) snap() else tween(durationMillis = 180),
+        label = "Selected test mode",
     )
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(Color(0xA80B1020))
-            .border(1.dp, colors.hairline, RoundedCornerShape(999.dp))
-            .padding(3.dp),
-    ) {
-        orderedModes.forEach { (mode, displayLabel) ->
-            val active = mode == selected
-            Text(
-                displayLabel,
-                fontSize = 10.sp,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (active) colors.ink else colors.muted,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (active) colors.brand.copy(alpha = 0.16f) else Color.Transparent)
-                    .border(
-                        1.dp,
-                        if (active) colors.brand.copy(alpha = 0.30f) else Color.Transparent,
-                        RoundedCornerShape(999.dp),
-                    )
-                    .pressable(enabled = enabled, onClick = { onSelect(mode) })
-                    .padding(horizontal = 13.dp, vertical = 7.dp),
-            )
-        }
-    }
-}
-
-/** 动态模式实测预览条：随顶部三模式切换实时变换主题色与实测环节，零 emoji，一眼分清三者差异。 */
-@Composable
-private fun ActiveModePreviewStrip(testMode: AnebTestMode) {
-    val colors = AnebTheme.colors
-    val (accent, stages, outputLine) = when (testMode) {
-        AnebTestMode.TOKEN_EXPERIENCE -> Triple(
-            colors.brand,
-            listOf(
-                AnebGlyph.Chat to "AI 对话流",
-                AnebGlyph.Code to "编码 Diff",
-                AnebGlyph.Image to "多模态图检",
-            ),
-            "点击开始 → 真实模拟对话/写代码/传图识图 · 测 TTFT/ITL/卡顿",
-        )
-        AnebTestMode.NETWORK_RESPONSIVENESS -> Triple(
-            colors.brand2,
-            listOf(
-                AnebGlyph.Pulse to "01 空闲反应",
-                AnebGlyph.Load to "02 边下载边交互",
-                AnebGlyph.Load to "03 边上传边交互",
-            ),
-            "目的：查清后台下载或传大图时，前台聊 AI/打语音会不会突然卡顿",
-        )
-        AnebTestMode.NETWORK_BASIC -> Triple(
-            colors.excellent,
-            listOf(
-                AnebGlyph.Pulse to "Ping / 抖动",
-                AnebGlyph.Load to "并发上下行",
-                AnebGlyph.Video to "抖音 1080P 拐点",
-            ),
-            "点击开始 → 实测上下行 Mbps + 抖音流畅度 + 6 大 AI 场景",
-        )
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(accent.copy(alpha = 0.08f))
-            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            stages.forEach { (glyph, stage) ->
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(CircleShape)
-                        .background(Color(0x880B1022))
-                        .border(1.dp, accent.copy(alpha = 0.25f), CircleShape)
-                        .padding(vertical = 4.dp, horizontal = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    AnebIcon(glyph = glyph, tint = accent, size = 11.dp, strokeDp = 1.3.dp)
-                    Spacer(Modifier.width(3.dp))
-                    Text(
-                        stage,
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = colors.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+    Box(Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth().selectableGroup()) {
+        modes.forEach { (mode, title) ->
+            val active = selected == mode
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp)
+                    .selectable(active, enabled, Role.Tab) { onSelect(mode) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(title, modifier = Modifier.padding(horizontal = 2.dp, vertical = 9.dp),
+                    color = if (active) colors.ink else colors.muted,
+                    fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
             }
         }
-        Text(
-            outputLine,
-            fontSize = 8.5.sp,
-            color = accent,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 5.dp),
-        )
     }
+    Canvas(Modifier.fillMaxWidth().height(2.dp).align(Alignment.BottomCenter)) {
+        val cell = size.width / modes.size
+        val fromStart = (indicator.value + 0.5f) * cell
+        val centerX = if (layoutDirection == LayoutDirection.Rtl) size.width - fromStart else fromStart
+        val stripe = minOf(32.dp.toPx(), cell)
+        drawRect(colors.brand, Offset(centerX - stripe / 2f, 0f), Size(stripe, size.height))
+    }
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
 }
 
+/** 稳定的双细环开始键：一个入口，运行状态不允许二次启动。 */
 @Composable
-private fun IdleStartRing(testMode: AnebTestMode, running: Boolean, onStart: () -> Unit) {
+private fun IdleStartRing(caption: String, diameter: androidx.compose.ui.unit.Dp,
+                          running: Boolean, available: Boolean, awaitingApp: Boolean, onStart: () -> Unit) {
     val colors = AnebTheme.colors
-    val reducedMotion = LocalReducedMotion.current
-    val (ringGlowColor, sweepColors, modeCaption) = when (testMode) {
-        AnebTestMode.TOKEN_EXPERIENCE -> Triple(
-            Color(0xFF43E1E6),
-            listOf(Color(0xFF67EDCC), Color(0xFF43E1E6), Color(0xFF3EB4F1), Color(0xFF67EDCC)),
-            "AI 对话 / 编码",
-        )
-        AnebTestMode.NETWORK_RESPONSIVENESS -> Triple(
-            Color(0xFF9C7BFF),
-            listOf(Color(0xFF7C8BFF), Color(0xFFA97BFF), Color(0xFFF5A94C), Color(0xFF7C8BFF)),
-            "高负载并发",
-        )
-        AnebTestMode.NETWORK_BASIC -> Triple(
-            Color(0xFF46E3A6),
-            listOf(Color(0xFF46E3A6), Color(0xFF39D9C2), Color(0xFF4CC6F7), Color(0xFF46E3A6)),
-            "基础 / 抖音评估",
-        )
-    }
-    val breath: Float
-    val glow: Float
-    val rotation: Float
-    if (reducedMotion) {
-        breath = 1f
-        glow = 0.18f
-        rotation = 0f
-    } else {
-        val transition = rememberInfiniteTransition(label = "idle-start-ring")
-        breath = transition.animateFloat(
-            initialValue = 0.985f,
-            targetValue = 1.025f,
-            animationSpec = infiniteRepeatable(tween(1_650), RepeatMode.Reverse),
-            label = "idle-start-breath",
-        ).value
-        glow = transition.animateFloat(
-            initialValue = 0.16f,
-            targetValue = 0.46f,
-            animationSpec = infiniteRepeatable(tween(1_650), RepeatMode.Reverse),
-            label = "idle-start-glow",
-        ).value
-        rotation = transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(tween(7_000, easing = LinearEasing)),
-            label = "idle-start-rotation",
-        ).value
-    }
-    Box(
-        modifier = Modifier
-            .size(164.dp)
-            .scale(breath)
-            .pressable(onClick = onStart, enabled = !running),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.matchParentSize()) {
-            val stroke = 1.4.dp.toPx()
-            drawCircle(
-                color = ringGlowColor.copy(alpha = glow),
-                radius = size.minDimension / 2f - stroke,
-                style = Stroke(8.dp.toPx(), cap = StrokeCap.Round),
-            )
-            rotate(rotation, pivot = center) {
-                drawCircle(
-                    brush = Brush.sweepGradient(
-                        sweepColors,
-                        center = center,
-                    ),
-                    radius = size.minDimension / 2f - stroke,
-                    style = Stroke(stroke, cap = StrokeCap.Round),
-                )
-            }
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                if (running) "进行中" else "开始",
-                fontSize = 30.sp,
-                fontWeight = FontWeight(320),
-                letterSpacing = (-1.2).sp,
-                color = colors.ink,
-            )
-            Text(
-                modeCaption,
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = ringGlowColor,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun NetworkGlyph() {
-    val colors = AnebTheme.colors
-    Box(
-        Modifier
-            .size(28.dp)
-            .clip(CircleShape)
-            .border(1.dp, colors.hairline, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.size(15.dp)) {
-            val c = Offset(size.width / 2f, size.height * 0.66f)
-            repeat(3) { i ->
-                val r = size.width * (0.18f + i * 0.16f)
-                drawArc(
-                    colors.muted.copy(alpha = 0.72f - i * 0.12f),
-                    startAngle = 205f,
-                    sweepAngle = 130f,
-                    useCenter = false,
-                    topLeft = Offset(c.x - r, c.y - r),
-                    size = androidx.compose.ui.geometry.Size(r * 2f, r * 2f),
-                    style = Stroke(0.85.dp.toPx(), cap = StrokeCap.Round),
-                )
-            }
-            drawCircle(colors.muted, 1.1.dp.toPx(), c)
-        }
-    }
-}
-
-@Composable
-private fun SheetDetailRow(
-    symbol: String,
-    label: String,
-    value: String,
-    action: String?,
-    onAction: () -> Unit,
-) {
-    val colors = AnebTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val host = LocalView.current
+    val reduced = LocalReducedMotion.current
+    val anchor = remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val activation = remember { StartTapGate() }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(28.dp).clip(CircleShape).border(1.dp, colors.hairline, CircleShape),
+            modifier = Modifier.size(diameter).onGloballyPositioned { anchor.value = it }.clip(CircleShape)
+                .semantics { contentDescription = when {
+                    awaitingApp -> "尚未选择应用，请从上方选择"
+                    !available -> "$caption 尚未接入"
+                    running -> "$caption 测量中"
+                    else -> "开始$caption"
+                } }
+                .clickable(enabled = available && !running, role = Role.Button) {
+                    if (!available || running) return@clickable
+                    if (!activation.accept(android.os.SystemClock.elapsedRealtime())) return@clickable
+                    // The actual start is immediate. Only the decorative drawable survives navigation.
+                    val node = anchor.value
+                    if (!reduced && node != null && node.isAttached) {
+                        val origin = node.positionInWindow()
+                        GoEdgeSweep.show(host, origin.x, origin.y, minOf(node.size.width, node.size.height))
+                    }
+                    onStart()
+                },
             contentAlignment = Alignment.Center,
         ) {
-            Text(symbol, fontSize = 11.sp, color = colors.muted)
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(label, fontSize = 9.sp, color = colors.muted)
-            Text(value, fontSize = 12.sp, fontWeight = FontWeight(450), color = colors.ink, maxLines = 1)
-        }
-        if (action != null) {
-            Text(
-                action,
-                fontSize = 9.5.sp,
-                color = colors.brand,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .border(1.dp, colors.brand.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
-                    .pressable(onClick = onAction)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-            )
+            Canvas(Modifier.matchParentSize()) {
+                val radius = size.minDimension / 2f - 1.dp.toPx()
+                val tint = if (!available) colors.hairline else colors.brand.copy(alpha = if (running) 0.48f else 1f)
+                drawCircle(tint, radius = radius, style = Stroke(1.6.dp.toPx()))
+                drawCircle(tint, radius = radius - 3.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+            }
+            Text(if (awaitingApp) "GO" else if (!available) "未接入" else if (running) "进行中" else "GO", color = if (available) colors.ink else colors.muted,
+                fontSize = if (!awaitingApp && (running || !available)) 23.sp else (diameter.value / 4.5f).sp, lineHeight = 48.sp,
+                fontWeight = FontWeight.Medium)
         }
     }
 }

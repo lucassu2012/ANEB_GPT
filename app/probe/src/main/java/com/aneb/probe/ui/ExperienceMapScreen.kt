@@ -1,5 +1,8 @@
 package com.aneb.probe.ui
 
+import com.aneb.probe.ui.components.ClassicMark
+import com.aneb.probe.ui.components.ClassicNavIcon
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,22 +49,22 @@ import java.util.Locale
 fun ExperienceMapScreen(points: List<ExperienceMapPoint>) {
     val colors = AnebTheme.colors
     var layer by rememberSaveable { mutableStateOf(MapLayer.Experience) }
-    Box(Modifier.fillMaxSize().background(Color(0xFF080B17))) {
+    Box(Modifier.fillMaxSize().background(colors.background)) {
         MapGrid(points = points, layer = layer, modifier = Modifier.fillMaxSize())
         AnebTopBar(Modifier.padding(horizontal = 12.dp), showMenu = false)
 
         Column(
             modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 66.dp),
         ) {
-            Text("EXPERIENCE MAP", fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = colors.faint)
-            Text("网络体验地图", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.ink)
+
+            Text("网络体验地图", fontSize = 19.sp, fontWeight = FontWeight.Medium, color = colors.ink)
         }
 
         Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(end = 15.dp, top = 66.dp)
-                .background(Color(0xC2080C1A), CircleShape)
+                .background(colors.background, CircleShape)
                 .border(1.dp, colors.hairline, CircleShape)
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -70,7 +73,7 @@ fun ExperienceMapScreen(points: List<ExperienceMapPoint>) {
                 val selected = layer == item
                 Text(
                     item.label,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     color = if (selected) colors.brand else colors.muted,
                     modifier = Modifier
                         .background(if (selected) colors.brand.copy(alpha = 0.12f) else Color.Transparent, CircleShape)
@@ -91,13 +94,13 @@ fun ExperienceMapScreen(points: List<ExperienceMapPoint>) {
                     .border(1.dp, colors.brand.copy(alpha = 0.32f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("◎", fontSize = 18.sp, color = colors.brand)
+                ClassicNavIcon(ClassicMark.Pin, colors.brand, 22.dp)
             }
             Spacer(Modifier.height(12.dp))
             Text("还没有真实地图样本", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.ink)
             Text(
                 "开启设置中的 GPS 路测并完成测试后，真实坐标才会进入本机地图视图。",
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 lineHeight = 16.sp,
                 textAlign = TextAlign.Center,
                 color = colors.muted,
@@ -112,7 +115,7 @@ fun ExperienceMapScreen(points: List<ExperienceMapPoint>) {
                 .height(140.dp)
                 .padding(horizontal = 8.dp)
                 .background(
-                    Brush.verticalGradient(listOf(Color(0xFA191E3A), Color(0xFC0A0E1F))),
+                    colors.surface,
                     RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                 )
                 .border(1.dp, colors.hairline, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
@@ -125,14 +128,14 @@ fun ExperienceMapScreen(points: List<ExperienceMapPoint>) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.width(30.dp).height(30.dp).border(1.dp, colors.hairline, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("⌁", fontSize = 14.sp, color = colors.muted)
+                    ClassicNavIcon(ClassicMark.Pulse, colors.muted, 18.dp)
                 }
                 Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f)) {
                     Text(if (layer == MapLayer.Experience) "AI 体验图层" else "网络延迟图层", fontSize = 13.sp, color = colors.ink)
                     Text(
                         if (points.isEmpty()) "等待真实路测样本" else "本机 ${points.size} 个 GPS 样本 · ${points.map { it.runId }.distinct().size} 次测试",
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         color = colors.muted,
                     )
                 }
@@ -147,7 +150,7 @@ fun ExperienceMapScreen(points: List<ExperienceMapPoint>) {
             if (points.isNotEmpty()) {
                 Text(
                     "坐标与轨迹只存本机；点位颜色来自对应 run 的真实 ${if (layer == MapLayer.Experience) "AQS" else "N1 RTT"}，缺值显示中性灰。",
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     color = colors.faint,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
                 )

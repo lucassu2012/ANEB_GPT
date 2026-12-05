@@ -191,7 +191,7 @@ fun StStep(
                     text = labels[i],
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.sp,
                     color = if (st == StepState.Todo) colors.muted else colors.ink,
                     fontWeight = if (st == StepState.On) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
@@ -536,14 +536,10 @@ fun AnebTabBar(
     Box(
         modifier
             .fillMaxWidth()
-            .height(62.dp)
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.Transparent, colors.background.copy(alpha = 0.92f), colors.background),
-                ),
-            )
-            .padding(top = 6.dp, bottom = 4.dp),
+            .height(57.dp)
+            .background(colors.background),
     ) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             MainTab.entries.forEach { tab ->
                 NavTab(tab, current, onSelect, Modifier.weight(1f))
@@ -561,7 +557,7 @@ private fun NavTab(
 ) {
     val colors = AnebTheme.colors
     val on = tab == current
-    val tint = if (on) Color.White else colors.muted.copy(alpha = 0.82f)
+    val tint = if (on) colors.ink else colors.muted
     Box(
         modifier = modifier
             .fillMaxHeight()
@@ -569,75 +565,21 @@ private fun NavTab(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            TabGlyph(tab, tint, 20.dp)
-            Spacer(Modifier.height(4.dp))
-            Text(tab.label, fontSize = 9.sp, lineHeight = 10.sp, color = tint, fontWeight = FontWeight.Normal)
+            TabGlyph(tab, if (on) colors.brand else tint, 21.dp)
+            Spacer(Modifier.height(3.dp))
+            Text(tab.label, fontSize = 11.sp, lineHeight = 12.sp, color = tint, fontWeight = FontWeight.Normal)
         }
     }
 }
 
 @Composable
 private fun TabGlyph(tab: MainTab, tint: Color, size: Dp) {
-    Canvas(Modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val st = w * 0.072f
-        val c = Offset(w / 2f, h / 2f)
-        when (tab) {
-            MainTab.Test -> {
-                drawArc(
-                    tint,
-                    startAngle = 205f,
-                    sweepAngle = 130f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.12f, h * 0.18f),
-                    size = Size(w * 0.76f, h * 0.76f),
-                    style = Stroke(st, cap = StrokeCap.Round),
-                )
-                drawLine(tint, c, Offset(w * 0.69f, h * 0.34f), st, StrokeCap.Round)
-                drawCircle(tint, st * 0.9f, c)
-            }
-            MainTab.Results -> {
-                drawCircle(tint, w * 0.36f, c, style = Stroke(st))
-                val check = Path().apply {
-                    moveTo(w * 0.32f, h * 0.51f)
-                    lineTo(w * 0.45f, h * 0.64f)
-                    lineTo(w * 0.70f, h * 0.36f)
-                }
-                drawPath(check, tint, style = Stroke(st, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
-            MainTab.Map -> {
-                val p1 = Path().apply {
-                    moveTo(w * 0.16f, h * 0.25f); lineTo(w * 0.37f, h * 0.18f); lineTo(w * 0.37f, h * 0.78f); lineTo(w * 0.16f, h * 0.85f); close()
-                }
-                val p2 = Path().apply {
-                    moveTo(w * 0.37f, h * 0.18f); lineTo(w * 0.64f, h * 0.28f); lineTo(w * 0.64f, h * 0.88f); lineTo(w * 0.37f, h * 0.78f); close()
-                }
-                val p3 = Path().apply {
-                    moveTo(w * 0.64f, h * 0.28f); lineTo(w * 0.84f, h * 0.20f); lineTo(w * 0.84f, h * 0.80f); lineTo(w * 0.64f, h * 0.88f); close()
-                }
-                drawPath(p1, tint, style = Stroke(st, join = StrokeJoin.Round))
-                drawPath(p2, tint, style = Stroke(st, join = StrokeJoin.Round))
-                drawPath(p3, tint, style = Stroke(st, join = StrokeJoin.Round))
-            }
-            MainTab.Settings -> {
-                drawCircle(tint, w * 0.28f, c, style = Stroke(st))
-                drawCircle(tint, w * 0.08f, c, style = Stroke(st))
-                repeat(8) { i ->
-                    val a = Math.toRadians((i * 45).toDouble())
-                    val inner = w * 0.34f
-                    val outer = w * 0.43f
-                    drawLine(
-                        tint,
-                        Offset(c.x + kotlin.math.cos(a).toFloat() * inner, c.y + kotlin.math.sin(a).toFloat() * inner),
-                        Offset(c.x + kotlin.math.cos(a).toFloat() * outer, c.y + kotlin.math.sin(a).toFloat() * outer),
-                        st,
-                        StrokeCap.Round,
-                    )
-                }
-            }
-        }
-    }
+    ClassicNavIcon(when (tab) {
+        MainTab.Test -> ClassicMark.Meter
+        MainTab.Results -> ClassicMark.Record
+        MainTab.Map -> ClassicMark.Pin
+        MainTab.Settings -> ClassicMark.Settings
+    }, tint, size)
 }
 
 // ---------------------------------------------------------------------------

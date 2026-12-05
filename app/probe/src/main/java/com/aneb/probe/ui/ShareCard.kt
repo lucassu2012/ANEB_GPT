@@ -7,16 +7,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.RadialGradient
-import android.graphics.LinearGradient
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.Log
 import androidx.core.graphics.createBitmap
-import androidx.core.graphics.toColorInt
 import java.io.OutputStream
 
 /**
@@ -79,28 +74,20 @@ object ShareCard {
     fun render(model: Model): Bitmap {
         val bmp = createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val bg = "#080B18".toColorInt()
-        c.drawColor(bg)
+        c.drawColor(PairedComparisonShareCard.DefaultPalette.BG_BOTTOM_ARGB)
 
-        val ink = "#F3F6FA".toColorInt()
-        val muted = "#A3ADBF".toColorInt()
-        val faint = "#738094".toColorInt()
-        val hair = "#26334B".toColorInt()
+        val ink = PairedComparisonShareCard.DefaultPalette.INK_ARGB
+        val muted = PairedComparisonShareCard.DefaultPalette.MUTED_ARGB
+        val faint = PairedComparisonShareCard.DefaultPalette.FAINT_ARGB
+        val hair = PairedComparisonShareCard.DefaultPalette.BORDER_ARGB
         val grade = model.gradeColorArgb
 
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val bold = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        val black = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-
-        // ANEB_UI 分享卡：深海军蓝斜向材质 + 右上分档柔光。
-        p.shader = LinearGradient(0f, 0f, W.toFloat(), H.toFloat(), "#121A32".toColorInt(), bg, Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), p)
-        p.shader = RadialGradient(W * 0.82f, H * 0.16f, W * 0.38f, Color.argb(54, Color.red(grade), Color.green(grade), Color.blue(grade)), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        c.drawCircle(W * 0.82f, H * 0.16f, W * 0.38f, p)
-        p.shader = null
+        val metricFace = Typeface.create("sans-serif-light", Typeface.NORMAL)
 
         // 品牌头
-        p.typeface = black
+        p.typeface = bold
         p.textSize = 40f
         p.letterSpacing = 0.08f
         p.color = muted
@@ -114,7 +101,9 @@ object ShareCard {
 
         // 中心分数
         val cx = W / 2f
-        p.typeface = black
+        p.typeface = metricFace
+        p.letterSpacing = 0f
+        p.fontFeatureSettings = "tnum"
         p.textSize = 250f
         p.color = grade
         p.textAlign = Paint.Align.CENTER
@@ -151,7 +140,7 @@ object ShareCard {
             }
             p.style = Paint.Style.FILL
             p.textAlign = Paint.Align.CENTER
-            p.typeface = bold
+            p.typeface = metricFace
             p.textSize = 48f
             p.color = t.colorArgb
             c.drawText(t.value, x + tileW / 2f, 872f, p)

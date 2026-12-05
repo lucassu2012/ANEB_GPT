@@ -129,7 +129,7 @@ internal fun EngineeringObservationReviewScreen(pairId: String, originals: Engin
 
     Column(Modifier.fillMaxSize().background(colors.background).padding(horizontal = 16.dp)) {
         TextButton(enabled = enabled, onClick = { leave() }) { Text("返回批次 · 保留未提交草稿") }
-        Text("人工复核与证据", style = MaterialTheme.typography.headlineSmall, color = colors.ink)
+        com.aneb.probe.ui.components.AnebPageIntro(title = "人工复核与证据")
         Text(EngineeringObservationReviewStore.NOTICE, style = MaterialTheme.typography.bodySmall, color = colors.muted)
         Text(state.notice, color = if (state.failed) colors.fair else colors.ink, modifier = Modifier.padding(vertical = 6.dp))
         if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -151,7 +151,7 @@ internal fun EngineeringObservationReviewScreen(pairId: String, originals: Engin
                 val review = state.review
                 if (review != null) {
                     item {
-                        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ResearchSection(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("已保存的人工声明 · 非工具认证", style = MaterialTheme.typography.titleMedium)
                             Text("App：${review.input.appName.ifBlank { "未提供" }}\n版本：${review.input.appVersion.ifBlank { "未提供" }}\n可见模式说明：${review.input.visibleMode.ifBlank { "未提供；后台模式 UNKNOWN" }}")
                             Text("实际可见事实", style = MaterialTheme.typography.titleSmall)
@@ -159,13 +159,13 @@ internal fun EngineeringObservationReviewScreen(pairId: String, originals: Engin
                             Text("未确认事项／适用边界", style = MaterialTheme.typography.titleSmall)
                             SelectionContainer { Text(review.input.limitations) }
                             SelectionContainer { Text("复核 SHA-256：${review.id}", style = MaterialTheme.typography.bodySmall) }
-                            OutlinedButton(enabled = enabled, onClick = { confirmExport = true }) { Text("导出此复核 JSON · 先确认隐私") }
+                            ResearchSecondary(enabled = enabled, onClick = { confirmExport = true }) { Text("导出此复核 JSON · 先确认隐私") }
                         } }
                     }
                     items(review.input.evidence, key = { "reference-${it.path}" }) { selection ->
                         val attempt = document.attempts.single { it.runId == selection.runId }
                         val asset = attempt.assets.single { it.path == selection.path }
-                        OutlinedButton(enabled = enabled, onClick = { view(asset, selection) }, modifier = Modifier.fillMaxWidth()) {
+                        ResearchSecondary(enabled = enabled, onClick = { view(asset, selection) }, modifier = Modifier.fillMaxWidth()) {
                             Text("回证 ${attempt.condition} · ${asset.path.substringAfterLast('/')}\n${asset.bytes} B · SHA ${asset.sha256}")
                         }
                     }
@@ -175,7 +175,7 @@ internal fun EngineeringObservationReviewScreen(pairId: String, originals: Engin
                     if (state.entries.isEmpty()) Text("尚未保存人工复核；原件仍可独立查看。")
                 }
                 items(state.entries, key = { it.id }) { entry ->
-                    OutlinedButton(enabled = enabled, onClick = { action {
+                    ResearchSecondary(enabled = enabled, onClick = { action {
                         val retained = controller.retainDraft()
                         if (retained.failed) retained else controller.openReview(entry.id)
                     } }, modifier = Modifier.fillMaxWidth()) {
@@ -183,7 +183,7 @@ internal fun EngineeringObservationReviewScreen(pairId: String, originals: Engin
                     }
                 }
                 item {
-                    Button(enabled = enabled, onClick = { state = controller.edit(state.input) }) { Text("新建／继续未提交复核") }
+                    ResearchPrimary(enabled = enabled, onClick = { state = controller.edit(state.input) }) { Text("新建／继续未提交复核") }
                     TextButton(enabled = enabled, onClick = { confirmDiscard = true }) { Text("明确放弃本批次草稿") }
                 }
                 if (state.editing) {
@@ -204,7 +204,7 @@ internal fun EngineeringObservationReviewScreen(pairId: String, originals: Engin
                         items(selectable, key = { "choose-${it.path}" }) { asset ->
                             val selection = EngineeringReviewSelection(attempt.runId, asset.path)
                             val checked = selection in state.input.evidence
-                            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(8.dp)) {
+                            ResearchSection(Modifier.fillMaxWidth()) { Column(Modifier.padding(8.dp)) {
                                 Row {
                                     Checkbox(checked = checked, enabled = enabled && (checked || state.input.evidence.size < 6), onCheckedChange = { chosen ->
                                         val next = if (chosen) state.input.evidence + selection else state.input.evidence - selection
@@ -216,7 +216,7 @@ internal fun EngineeringObservationReviewScreen(pairId: String, originals: Engin
                             } }
                         }
                     }
-                    item { Button(enabled = enabled, onClick = { confirmSave = true }) { Text("确认人工声明并另存复核") } }
+                    item { ResearchPrimary(enabled = enabled, onClick = { confirmSave = true }) { Text("确认人工声明并另存复核") } }
                 }
             }
             originalError?.let { message -> item { Text(message, color = colors.fair) } }
@@ -228,7 +228,7 @@ internal fun EngineeringObservationReviewScreen(pairId: String, originals: Engin
         dismissButton = { TextButton(onClick = { confirmSave = false }) { Text("继续编辑") } })
     if (confirmDiscard) AlertDialog(onDismissRequest = { confirmDiscard = false }, title = { Text("放弃未提交草稿？") },
         text = { Text("只移除本批次未提交输入；已保存复核及全部原件保持不变。") },
-        confirmButton = { TextButton(onClick = { confirmDiscard = false; action { controller.discardDraft() } }) { Text("明确放弃草稿") } },
+        confirmButton = { TextButton(colors = ButtonDefaults.textButtonColors(contentColor = colors.poor), onClick = { confirmDiscard = false; action { controller.discardDraft() } }) { Text("明确放弃草稿") } },
         dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("保留") } })
     if (confirmExport) AlertDialog(onDismissRequest = { confirmExport = false; state = controller.exportOutcome(null) }, title = { Text("确认隐私后导出？") },
         text = { Text("JSON 含你的人工输入、App／版本／模式说明、批次和轮次、原件文件名／路径／大小／SHA，可能包含隐私。不会自动附截图、录像或其他原件，本 App 不上传。系统将请求仅本机位置；所选提供方是否另行同步不由本工具认证。") },

@@ -13,9 +13,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +29,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,20 +54,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,7 +67,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.aneb.probe.engine.VideoStreamingEngine
 import com.aneb.probe.ui.components.AnebGlyph
-import com.aneb.probe.ui.components.AnebGradientCard
+import com.aneb.probe.ui.components.AnebDetailSection
 import com.aneb.probe.ui.components.AnebIcon
 import com.aneb.probe.ui.components.AnebMetric
 import com.aneb.probe.ui.components.AnebMetricTrio
@@ -114,12 +112,7 @@ fun VideoStreamingTheaterScreen(
     val effectivePlaylist = playlist.ifEmpty { VideoFeedCatalog.allClips }
     val startBlocked = !running && otherRunActive
     val activeTier = snapshot?.activeTier ?: VideoStreamingEngine.AbrTier.HD_1080P
-    val tierColor = when (activeTier) {
-        VideoStreamingEngine.AbrTier.UHD_1080P60 -> colors.excellent
-        VideoStreamingEngine.AbrTier.HD_1080P -> colors.brand
-        VideoStreamingEngine.AbrTier.SD_720P -> colors.fair
-        VideoStreamingEngine.AbrTier.LOW_480P -> colors.poor
-    }
+    val tierColor = colors.brand // Resolution is a label, not a warning or a theme switch.
     val progressFrac = if (snapshot != null && snapshot.plannedDurationMs > 0L) {
         (snapshot.elapsedMs.toFloat() / snapshot.plannedDurationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -129,24 +122,15 @@ fun VideoStreamingTheaterScreen(
             .fillMaxSize()
             .background(colors.background)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 16.dp),
     ) {
         AnebTopBar(showBack = true, onBack = onBack, showMenu = false)
         AnebPageIntro(
-            eyebrow = "PHASE B · LIVE VIDEO STREAMING QOE",
             title = "短视频流媒体实时压测",
-            subtitle = "节点 $nodeLabel · ${effectivePlaylist.size} 路 H.264 片源轮播 · 真实下行门控 ABR 与自动滑屏",
-            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
+            subtitle = "${effectivePlaylist.size} 段本地原片 · 静音播放\n节点 $nodeLabel 的下行数据驱动缓冲，非第三方 App 实测",
+            modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
         )
 
-        // ---- 上半区：20Hz 实时下行速率 / 负载 RTT / 抖音门限示波台 ----
-        VideoTelemetryDeck(
-            running = running,
-            snapshot = snapshot,
-            accent = tierColor,
-        )
-
-        Spacer(Modifier.height(10.dp))
 
         // ---- 中央区：严格固定高度（222dp）12 路片源 H.264 播放与上滑切屏视窗 ----
         RealVideoCinemaPlayerCard(
@@ -175,70 +159,40 @@ fun VideoStreamingTheaterScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1.2f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        when {
-                            running -> colors.poor
-                            startBlocked -> colors.surfaceMuted
-                            else -> colors.brand
-                        },
-                    )
-                    .pressable(
-                        enabled = running || !startBlocked,
-                        onClick = { if (running) onCancel() else onStart() },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    when {
-                        running -> "停止流压测（${(progressFrac * 100).roundToInt()}%）"
+            if (running) {
+                ClassicStopAction("停止流压测（${(progressFrac * 100).roundToInt()}%）", onCancel, Modifier.weight(1.2f))
+            } else {
+                Box(Modifier.weight(1.2f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (startBlocked) colors.surfaceMuted else colors.brand)
+                    .pressable(enabled = !startBlocked, onClick = onStart).padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(when {
                         startBlocked -> "其他测试运行中"
                         snapshot?.summary != null -> "再测一次短视频流"
                         else -> "开始短视频流实测"
-                    },
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (startBlocked) colors.muted else Color(0xFF05121A),
-                )
+                    }, color = if (startBlocked) colors.muted else MaterialTheme.colorScheme.onPrimary,
+                        fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
             }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (running) colors.brand2.copy(alpha = 0.16f) else Color(0x550C1124))
-                    .border(
-                        1.dp,
-                        if (running) colors.brand2.copy(alpha = 0.55f) else colors.hairline,
-                        RoundedCornerShape(12.dp),
-                    )
-                    .pressable(enabled = running, onClick = onSwipeNext),
-                contentAlignment = Alignment.Center,
-            ) {
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+                .border(1.dp, colors.hairline, RoundedCornerShape(10.dp))
+                .pressable(enabled = running, onClick = onSwipeNext).padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center) {
                 val swipes = snapshot?.swipeCount ?: 0
-                Text(
-                    when {
-                        !running -> "立即上滑切视频"
-                        swipes > 0 -> "立即上滑（已切 $swipes 次）"
-                        else -> "立即上滑切一条"
-                    },
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (running) colors.ink else colors.faint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Text(when {
+                    !running -> "立即上滑切视频"
+                    swipes > 0 -> "立即上滑（已切 $swipes 次）"
+                    else -> "立即上滑切一条"
+                }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (running) colors.brand else colors.muted)
             }
         }
 
         error?.let {
-            Text(it, fontSize = 10.sp, color = colors.poor, modifier = Modifier.padding(top = 8.dp))
+            Text(it, fontSize = 12.sp, color = colors.poor, modifier = Modifier.padding(top = 8.dp))
         }
+
+        Spacer(Modifier.height(10.dp))
+        VideoTelemetryDeck(snapshot)
 
         // ---- 实测实时 / 完工 QoE 明细与抖音 1080P 校准结论 ----
         Spacer(Modifier.height(12.dp))
@@ -251,9 +205,9 @@ fun VideoStreamingTheaterScreen(
 
         Text(
             "口径说明：本剧场向所选 ANEB 节点发起真实 /api/v1/download 连续分片拉流与 /api/v1/echo 负载时延探测，" +
-                "播放器按所选自动上滑周期轮播 12 路实景 H.264 片源，每次滑屏均清空缓冲实测冷启动首帧时延（TTFF），" +
-                "缓冲水位、ABR 清晰度档位与卡顿暂停严格受真实到达字节驱动（同口径对照 P40 Pro 抖音 1080P 拐点）。",
-            fontSize = 9.sp,
+                "每次上滑切换包内 H.264 片源。节点到达字节驱动缓冲模型；模型起播耗时不等于实际出画耗时。" +
+                "播放器角标单独显示本片是否收到出画回调。",
+            fontSize = 12.sp,
             lineHeight = 14.sp,
             color = colors.faint,
             modifier = Modifier.padding(top = 12.dp, bottom = 28.dp, start = 2.dp, end = 2.dp),
@@ -263,72 +217,23 @@ fun VideoStreamingTheaterScreen(
 
 @Composable
 private fun AutoSwipeCadenceCard(
-    selected: VideoStreamingEngine.AutoSwipePreset,
-    running: Boolean,
-    clipCount: Int,
+    selected: VideoStreamingEngine.AutoSwipePreset, running: Boolean, clipCount: Int,
     onSelect: (VideoStreamingEngine.AutoSwipePreset) -> Unit,
 ) {
-    val colors = AnebTheme.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF0A1020))
-            .border(1.dp, colors.hairline, RoundedCornerShape(14.dp))
-            .padding(horizontal = 11.dp, vertical = 9.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "自动上滑切视频参数",
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.ink,
-            )
-            Text(
-                if (running) {
-                    "${selected.summaryLabel()} · 运行中可调"
-                } else {
-                    "${selected.summaryLabel()} · 时长 ${selected.defaultDurationMs / 1000L}s · ${clipCount} 路片源"
-                },
-                fontSize = 8.5.sp,
-                fontFamily = FontFamily.Monospace,
-                color = colors.brand,
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
+    val c = AnebTheme.colors
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text("自动上滑切视频参数", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.ink)
+        Text(if (running) "${selected.summaryLabel()} · 运行中可调" else
+            "${selected.summaryLabel()} · 时长 ${selected.defaultDurationMs / 1000L}s · ${clipCount} 路片源",
+            fontSize = 12.sp, color = c.muted)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()) {
             VideoStreamingEngine.AutoSwipePreset.entries.forEach { preset ->
                 val active = preset == selected
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(30.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (active) colors.brand.copy(alpha = 0.22f) else Color(0xFF0E172C))
-                        .border(
-                            1.dp,
-                            if (active) colors.brand else Color(0x336A84B8),
-                            RoundedCornerShape(8.dp),
-                        )
-                        .pressable(enabled = true, onClick = { onSelect(preset) }),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        preset.label,
-                        fontSize = 9.5.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        color = if (active) Color.White else colors.muted,
-                        maxLines = 1,
-                    )
+                Box(Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp)
+                    .selectable(selected = active, role = Role.Tab, onClick = { onSelect(preset) }),
+                    contentAlignment = Alignment.Center) {
+                    Text(preset.label, fontSize = 13.sp, color = if (active) c.ink else c.muted)
+                    if (active) Spacer(Modifier.align(Alignment.BottomCenter).width(22.dp).height(2.dp).background(c.brand))
                 }
             }
         }
@@ -336,182 +241,22 @@ private fun AutoSwipeCadenceCard(
 }
 
 @Composable
-private fun VideoTelemetryDeck(
-    running: Boolean,
-    snapshot: VideoStreamingEngine.LiveSnapshot?,
-    accent: Color,
-) {
-    val colors = AnebTheme.colors
-    val speedHist = snapshot?.speedHistoryMbps.orEmpty()
-    val rttHist = snapshot?.rttHistoryMs.orEmpty()
-    val liveMbps = snapshot?.liveMbps ?: snapshot?.avgMbps
-
+private fun VideoTelemetryDeck(snapshot: VideoStreamingEngine.LiveSnapshot?) {
+    val c = AnebTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AnebMetricTrio(
-            listOf(
-                AnebMetric("实时下行", liveMbps?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "—", "Mbps", accent),
-                AnebMetric("负载 RTT", snapshot?.rttMs?.let { "${it.roundToInt()}" } ?: "—", "ms", colors.brand),
-                AnebMetric(
-                    "抖动 / 失败",
-                    snapshot?.jitterMs?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "—",
-                    "ms",
-                    if ((snapshot?.lossRate ?: 0.0) > 0.02) colors.poor else colors.brand2,
-                ),
-            ),
+        AnebMetricTrio(listOf(
+            AnebMetric("实时下行", snapshot?.liveMbps?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "—", "Mbps", c.ink),
+            AnebMetric("负载 RTT", snapshot?.rttMs?.let { "${it.roundToInt()}" } ?: "—", "ms", c.ink),
+            AnebMetric("实时抖动", snapshot?.jitterMs?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "—", "ms", c.ink),
+        ))
+        Text("下行吞吐与负载 RTT", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.ink)
+        Text(snapshot?.lossRate?.let { "请求失败 ${String.format(Locale.ROOT, "%.1f%%", it * 100.0)}" } ?: "请求失败 —",
+            fontSize = 12.sp, color = if ((snapshot?.lossRate ?: 0.0) > 0.02) c.poor else c.muted)
+        ActualSampleChart(
+            bars = snapshot?.rttHistoryMs.orEmpty().takeLast(32),
+            line = snapshot?.speedHistoryMbps.orEmpty(),
+            barsLabel = "负载 RTT（ms）", lineLabel = "下行吞吐（Mbps）· 虚线为 2.0 Mbps 校准参考", reference = 2.0,
         )
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF0A1020))
-                .border(1.dp, accent.copy(alpha = if (running) 0.45f else 0.22f), RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("20Hz 实时码率吞吐与负载 RTT 示波", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
-                    Text(
-                        "白线=下行瞬时 Mbps · 虚线=2.0M 抖音流畅门限 · 柱=负载 RTT",
-                        fontSize = 8.5.sp,
-                        color = colors.muted,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                Text(
-                    snapshot?.lossRate?.let { "失败 ${String.format(Locale.ROOT, "%.1f%%", it * 100.0)}" } ?: "待测",
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if ((snapshot?.lossRate ?: 0.0) > 0.02) colors.poor else colors.excellent,
-                )
-            }
-
-            Spacer(Modifier.height(7.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(108.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF050914), Color(0xFF0A1428))))
-                    .border(1.dp, accent.copy(alpha = 0.24f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 7.dp, vertical = 6.dp),
-            ) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    listOf(0.25f, 0.50f, 0.75f).forEach { frac ->
-                        drawLine(
-                            color = Color(0x226890C8),
-                            start = Offset(0f, h * frac),
-                            end = Offset(w, h * frac),
-                            strokeWidth = 0.8.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
-                        )
-                    }
-
-                    // 第 1 层：并发负载 RTT 脉冲柱
-                    val rBars = rttHist.takeLast(32)
-                    if (rBars.isNotEmpty()) {
-                        val rMax = maxOf(80.0, (rBars.maxOrNull() ?: 40.0) * 1.15)
-                        val gap = 2.dp.toPx()
-                        val barW = ((w - gap * (rBars.size - 1)) / rBars.size.coerceAtLeast(1)).coerceIn(2f, 10f)
-                        val offsetX = (w - rBars.size * (barW + gap) + gap).coerceAtLeast(0f)
-                        rBars.forEachIndexed { idx, rtt ->
-                            val norm = (rtt / rMax).toFloat().coerceIn(0.10f, 0.90f)
-                            val bh = h * norm
-                            val x = offsetX + idx * (barW + gap)
-                            val c = if (rtt > 180.0) colors.poor else colors.brand.copy(alpha = 0.35f)
-                            drawRoundRect(
-                                brush = Brush.verticalGradient(
-                                    listOf(c.copy(alpha = 0.78f), c.copy(alpha = 0.10f)),
-                                    startY = h - bh,
-                                    endY = h,
-                                ),
-                                topLeft = Offset(x, h - bh),
-                                size = Size(barW, bh),
-                                cornerRadius = CornerRadius(barW * 0.35f, barW * 0.35f),
-                            )
-                        }
-                    }
-
-                    // 第 2 层：实时下行 Mbps 折线（动态拉伸纵深 + 2.0 Mbps 抖音门限参考线）
-                    if (speedHist.size >= 2) {
-                        val sMin = minOf(0.0, speedHist.minOrNull() ?: 0.0)
-                        val sMax = maxOf(6.0, (speedHist.maxOrNull() ?: 6.0) * 1.15)
-                        val span = (sMax - sMin).coerceAtLeast(1.0)
-
-                        val threshY = h * (1f - ((2.0 - sMin) / span).toFloat().coerceIn(0.05f, 0.95f))
-                        drawLine(
-                            color = colors.fair.copy(alpha = 0.7f),
-                            start = Offset(0f, threshY),
-                            end = Offset(w, threshY),
-                            strokeWidth = 1.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)),
-                        )
-
-                        val stepX = w / (speedHist.size - 1).coerceAtLeast(1)
-                        val strokePath = Path()
-                        val fillPath = Path()
-                        var lastX = 0f
-                        var lastY = h * 0.5f
-                        speedHist.forEachIndexed { idx, mbps ->
-                            val x = idx * stepX
-                            val y = h * (1f - ((mbps - sMin) / span).toFloat().coerceIn(0.06f, 0.94f))
-                            lastX = x
-                            lastY = y
-                            if (idx == 0) {
-                                strokePath.moveTo(x, y)
-                                fillPath.moveTo(x, h)
-                                fillPath.lineTo(x, y)
-                            } else {
-                                strokePath.lineTo(x, y)
-                                fillPath.lineTo(x, y)
-                            }
-                        }
-                        fillPath.lineTo(lastX, h)
-                        fillPath.close()
-                        drawPath(
-                            path = fillPath,
-                            brush = Brush.verticalGradient(listOf(accent.copy(alpha = 0.28f), Color.Transparent)),
-                        )
-                        drawPath(
-                            path = strokePath,
-                            color = Color(0xFFF5FCFF),
-                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
-                        )
-                        drawCircle(accent.copy(alpha = 0.4f), radius = 6.dp.toPx(), center = Offset(lastX, lastY))
-                        drawCircle(Color.White, radius = 2.6.dp.toPx(), center = Offset(lastX, lastY))
-                    }
-                }
-
-                Text(
-                    if (running) "20Hz VIDEO STREAM TELEMETRY" else "ABR STREAM OSCILLOSCOPE",
-                    fontSize = 7.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = if (running) accent else colors.faint,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color(0xCC060A16))
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                )
-                if (speedHist.size < 2) {
-                    Text(
-                        if (running) "正在建立拉流分片通道…" else "选择滑屏节奏后点击「开始短视频流实测」",
-                        fontSize = 9.sp,
-                        color = colors.faint,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -545,9 +290,12 @@ private fun RealVideoCinemaPlayerCard(
     var playerPrepared by remember { mutableStateOf(false) }
     var clipVideoRendered by remember { mutableStateOf(false) }
     var expectingRenderedFrame by remember { mutableStateOf(false) }
+    val frameOwner = remember(currentItem.rawVideoResId, swipeIndex, surfaceReadyToken, running) { Any() }
+    val currentFrameOwner by rememberUpdatedState(frameOwner)
+    var confirmedFrameOwner by remember { mutableStateOf<Any?>(null) }
 
     // 切换不同片源时异步装载对应 3.5s 无缝循环 H.264 MP4；装载期间以同帧封面完成流畅上滑转场，杜绝黑帧闪烁
-    LaunchedEffect(currentItem.rawVideoResId, surfaceReadyToken) {
+    LaunchedEffect(frameOwner) {
         if (isRobolectric) return@LaunchedEffect
         val surface = activeSurface ?: return@LaunchedEffect
         val gen = ++loadGeneration
@@ -555,8 +303,9 @@ private fun RealVideoCinemaPlayerCard(
         clipVideoRendered = false
         expectingRenderedFrame = false
         runCatching {
-            val mp = mediaPlayer ?: MediaPlayer().also { mediaPlayer = it }
-            mp.reset()
+            // 每次绑定使用独立事件来源，避免旧播放器的排队回调串入新片。
+            mediaPlayer?.release()
+            val mp = MediaPlayer().also { mediaPlayer = it }
             val afd = context.resources.openRawResourceFd(currentItem.rawVideoResId)
             try {
                 mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
@@ -567,14 +316,17 @@ private fun RealVideoCinemaPlayerCard(
             mp.isLooping = true
             mp.setVolume(0f, 0f)
             mp.setOnInfoListener { _, what, _ ->
-                if (gen == loadGeneration && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                if (frameOwner === currentFrameOwner && activeSurface === surface && mediaPlayer === mp &&
+                    gen == loadGeneration && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                    confirmedFrameOwner = frameOwner
                     clipVideoRendered = true
                     expectingRenderedFrame = false
                 }
                 false
             }
             mp.setOnPreparedListener { readyMp ->
-                if (gen != loadGeneration) return@setOnPreparedListener
+                if (frameOwner !== currentFrameOwner || activeSurface !== surface || readyMp !== mediaPlayer ||
+                    gen != loadGeneration) return@setOnPreparedListener
                 playerPrepared = true
                 if (latestShouldPlay) {
                     expectingRenderedFrame = true
@@ -636,8 +388,8 @@ private fun RealVideoCinemaPlayerCard(
             .fillMaxWidth()
             .height(222.dp) // 严格固定 16:9 影院播放框高度
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF050812))
-            .border(1.dp, if (isBuffering) colors.fair.copy(alpha = 0.65f) else tierColor.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+            .background(Color.Black)
+            .border(1.dp, colors.hairline, RoundedCornerShape(16.dp)),
     ) {
         if (!isRobolectric) {
             AndroidView(
@@ -676,7 +428,7 @@ private fun RealVideoCinemaPlayerCard(
             )
         }
 
-        // 上滑切视频实时动效层：每次自动/手动滑屏时新片源封面自下而上滑入，首帧硬件出图后平滑淡出
+        // 切片时封面自下而上滑入；揭开封面不等于播放器已报告本片出画。
         AnimatedContent(
             targetState = swipeIndex to currentItem,
             transitionSpec = {
@@ -702,14 +454,14 @@ private fun RealVideoCinemaPlayerCard(
                 .fillMaxWidth()
                 .height(66.dp)
                 .align(Alignment.TopCenter)
-                .background(Brush.verticalGradient(listOf(Color(0xD4040711), Color.Transparent))),
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .83f), Color.Transparent))),
         )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(82.dp)
                 .align(Alignment.BottomCenter)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6040711)))),
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .90f)))),
         )
 
         // 左上角：实时 ABR 清晰度档位 + 片源序号（如 04/12）
@@ -723,7 +475,7 @@ private fun RealVideoCinemaPlayerCard(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xD8050A17))
+                    .background(Color.Black.copy(alpha = .8f))
                     .border(1.dp, tierColor.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
                     .padding(horizontal = 7.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -732,21 +484,21 @@ private fun RealVideoCinemaPlayerCard(
                 Spacer(Modifier.width(4.dp))
                 Text(
                     "${activeTier.label} · ${String.format(Locale.ROOT, "%.1fM", activeTier.bitrateMbps)}",
-                    fontSize = 8.5.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+
                     fontWeight = FontWeight.Bold,
                     color = tierColor,
                 )
             }
             Text(
                 String.format(Locale.ROOT, "%02d/%02d", itemIdx + 1, playlist.size),
-                fontSize = 8.5.sp,
-                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xCC050A17))
+                    .background(Color.Black.copy(alpha = .8f))
                     .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(6.dp))
                     .padding(horizontal = 6.dp, vertical = 3.dp),
             )
@@ -761,31 +513,27 @@ private fun RealVideoCinemaPlayerCard(
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Text(
-                buildString {
-                    append("首帧 ")
-                    append(snapshot?.firstFrameMs?.let { "${it.roundToInt()}ms" } ?: "—")
-                    append(" · 卡顿 ${snapshot?.stallCount ?: 0}")
-                },
-                fontSize = 8.5.sp,
-                fontFamily = FontFamily.Monospace,
+                videoFrameFeedback(running, shouldPlay, activeSurface != null, frameOwner, confirmedFrameOwner),
+                fontSize = 12.sp,
+
                 fontWeight = FontWeight.SemiBold,
                 color = if ((snapshot?.stallCount ?: 0) > 0) colors.poor else Color.White,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xD0050A17))
+                    .background(Color.Black.copy(alpha = .8f))
                     .padding(horizontal = 7.dp, vertical = 3.dp),
             )
             if (running && nextAutoMs != null) {
                 val soon = nextAutoMs <= 450L
                 Text(
                     if (soon) "即将自动上滑…" else "自动上滑 ${String.format(Locale.ROOT, "%.1fs", nextAutoMs / 1000.0)}",
-                    fontSize = 8.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+
                     fontWeight = FontWeight.Bold,
-                    color = if (soon) Color(0xFF04131D) else colors.brand,
+                    color = if (soon) MaterialTheme.colorScheme.onPrimary else Color.White,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(if (soon) colors.brand else Color(0xD6050A17))
+                        .background(if (soon) colors.brand else Color.Black.copy(alpha = .8f))
                         .border(1.dp, colors.brand.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 6.dp, vertical = 2.5.dp),
                 )
@@ -798,24 +546,24 @@ private fun RealVideoCinemaPlayerCard(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xD8060B18))
-                    .border(1.dp, colors.fair.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = .8f))
+                    .border(1.dp, colors.brand.copy(alpha = 0.32f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(22.dp),
                     strokeWidth = 2.2.dp,
-                    color = colors.fair,
+                    color = colors.brand,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     if (state == VideoStreamingEngine.PlaybackState.COLD_START) {
-                        if (swipeIndex > 0) "切播冷启动 · 拉取新视频首帧分片…" else "正在拉取真实网络分片起播首帧…"
+                        if (swipeIndex > 0) "正在为新片积累起播缓冲…" else "正在积累起播缓冲…"
                     } else {
                         "弱网缓冲耗尽 · 自动降档至 ${activeTier.shortLabel}"
                     },
-                    fontSize = 9.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
                 )
@@ -825,7 +573,7 @@ private fun RealVideoCinemaPlayerCard(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xCC060B18))
+                    .background(Color.Black.copy(alpha = .8f))
                     .border(1.dp, colors.brand.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 13.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -834,7 +582,7 @@ private fun RealVideoCinemaPlayerCard(
                 Spacer(Modifier.width(7.dp))
                 Text(
                     "${playlist.size} 路片源就绪 · ${autoSwipePreset.summaryLabel()}",
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
                 )
@@ -861,7 +609,7 @@ private fun RealVideoCinemaPlayerCard(
                     ) {
                         Text(
                             currentItem.category,
-                            fontSize = 8.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = colors.brand,
                             modifier = Modifier
@@ -871,7 +619,7 @@ private fun RealVideoCinemaPlayerCard(
                         )
                         Text(
                             currentItem.title,
-                            fontSize = 9.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
                             maxLines = 1,
@@ -880,8 +628,8 @@ private fun RealVideoCinemaPlayerCard(
                     }
                     Text(
                         "${currentItem.creator} · ${currentItem.bitrateProfile}",
-                        fontSize = 8.sp,
-                        color = Color(0xCCDAE6FF),
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = .84f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 1.5.dp),
@@ -889,9 +637,9 @@ private fun RealVideoCinemaPlayerCard(
                 }
                 Text(
                     "缓冲 ${String.format(Locale.ROOT, "%.1fs", bufferSec)} / ${String.format(Locale.ROOT, "%.0fs", maxBufferSec)}",
-                    fontSize = 8.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = if (bufferSec < 1.0 && running) colors.fair else colors.excellent,
+                    fontSize = 12.sp,
+
+                    color = Color.White,
                 )
             }
             // 缓冲池水位进度条
@@ -907,7 +655,7 @@ private fun RealVideoCinemaPlayerCard(
                         .fillMaxWidth(bufferFrac.coerceIn(0.02f, 1f))
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(if (bufferSec < 1.0 && running) colors.fair else tierColor),
+                        .background(tierColor),
                 )
             }
             // 启用自动上滑时叠加细条节拍进度（肉眼直观预判下一次自动滑屏瞬间）
@@ -958,39 +706,38 @@ private fun VideoQoeCountersCard(
         }
     } ?: "待拉流"
 
-    AnebGradientCard(Modifier.fillMaxWidth(), radius = 15.dp) {
+    AnebDetailSection(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("短视频流媒体专业指标", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("短视频流媒体专业指标", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
                 Text(
                     swipeSubHeader,
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
                     color = colors.muted,
                 )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 VideoStatChip("当前清晰度", activeTier.shortLabel, tierColor, Modifier.weight(1f))
-                VideoStatChip("首帧起播", snapshot?.firstFrameMs?.let { "${it.roundToInt()} ms" } ?: "—", colors.brand, Modifier.weight(1f))
-                VideoStatChip("切播均值", swipeDisplay, colors.brand2, Modifier.weight(1f))
+                VideoStatChip("模型起播", snapshot?.firstFrameMs?.let { "${it.roundToInt()} ms" } ?: "—", colors.brand, Modifier.weight(1f))
+                VideoStatChip("切播均值", swipeDisplay, colors.brand, Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 VideoStatChip(
                     "播中卡顿",
-                    "${snapshot?.stallCount ?: 0} 次",
-                    if ((snapshot?.stallCount ?: 0) > 0) colors.poor else colors.excellent,
+                    snapshot?.let { "${it.stallCount} 次" } ?: "—",
+                    if ((snapshot?.stallCount ?: 0) > 0) colors.poor else colors.ink,
                     Modifier.weight(1f),
                 )
                 VideoStatChip(
                     "累计卡顿",
-                    "${snapshot?.totalStallMs ?: 0} ms",
+                    snapshot?.let { "${it.totalStallMs} ms" } ?: "—",
                     if ((snapshot?.totalStallMs ?: 0L) > 0L) colors.fair else colors.muted,
                     Modifier.weight(1f),
                 )
                 VideoStatChip(
                     "平均吞吐",
                     snapshot?.avgMbps?.let { String.format(Locale.ROOT, "%.1f Mbps", it) } ?: "—",
-                    colors.excellent,
+                    colors.ink,
                     Modifier.weight(1f),
                 )
             }
@@ -1002,17 +749,13 @@ private fun VideoQoeCountersCard(
 private fun VideoStatChip(label: String, value: String, accent: Color, modifier: Modifier = Modifier) {
     val colors = AnebTheme.colors
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0x66090F20))
-            .border(1.dp, colors.hairline, RoundedCornerShape(10.dp))
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+        modifier = modifier.padding(vertical = 7.dp),
     ) {
-        Text(label, fontSize = 8.5.sp, color = colors.muted, maxLines = 1)
+        Text(label, fontSize = 12.sp, color = colors.muted, maxLines = 1)
         Text(
             value,
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
+            fontSize = 14.sp,
+
             fontWeight = FontWeight.SemiBold,
             color = accent,
             maxLines = 1,

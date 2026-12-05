@@ -54,7 +54,7 @@ class AiScenarioAdvisorTest {
     fun `需求串含实测对照标记`() {
         val vs = AiScenarioAdvisor.advise(downMbps = 400.0, upMbps = 10.0, rttMs = 20.0, jitterMs = 3.0)
         val tk4 = verdictOf("TK-4", vs)
-        assertTrue("需求串应含未达标记 ✗", tk4.requirement.contains("✗"))
+        assertTrue("需求串应说明未达标", tk4.requirement.contains("未达标"))
         assertTrue("需求串应含实测值", tk4.requirement.contains("10.0"))
     }
 
@@ -85,7 +85,7 @@ class AiScenarioAdvisorTest {
             val vs = AiScenarioAdvisor.advise(downMbps = bad, upMbps = bad, rttMs = bad, jitterMs = bad)
             assertTrue("bad=$bad must yield suitable=null for all", vs.all { it.suitable == null })
             assertTrue("bad=$bad must not leak NaN/Infinity text", vs.all {
-                !it.requirement.contains("NaN") && !it.requirement.contains("Infinity") && it.requirement.contains("实测—?")
+                !it.requirement.contains("NaN") && !it.requirement.contains("Infinity") && it.requirement.contains("实测—，无法判定")
             })
         }
 
