@@ -318,7 +318,10 @@ class VoiceRunner(private val client: AnebClient = AnebClient()) {
     //  协议/时戳合同见 RealtimeWire KDoc；协议致命错误一律抛出（fail-closed 不产部分分）。
     // ─────────────────────────────────────────────────────────────────────
 
-    fun runSim(serverBase: String): Flow<Sample> = channelFlow {
+    fun runSim(
+        serverBase: String,
+        customPlan: RealtimeWire.SessionPlan? = null,
+    ): Flow<Sample> = channelFlow {
         val raw = serverBase.trim().trimEnd('/')
         val base = ReachabilityProbe.deriveE01Pair(raw)?.second ?: raw
 
@@ -395,7 +398,7 @@ class VoiceRunner(private val client: AnebClient = AnebClient()) {
                 liveInstantJitterMs = upJitter,
             )
         )
-        val plan = defaultSimPlan(seed = System.nanoTime())
+        val plan = customPlan ?: defaultSimPlan(seed = System.nanoTime())
         val session = client.realtimeSim(base, plan)
         session.connect()
         try {

@@ -32,7 +32,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.ButtonDefaults
+import com.aneb.probe.ott.OttScenarioCatalog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -92,6 +95,15 @@ internal fun shouldShowPrototypeEntry(
 ): Boolean = isPrototypeRelease || isPrototypeEngineering || isDebug
 
 /**
+ * 内部抖音固定作品入口仅在 `debug` 或 `prototypeEngineering` 变体开放，
+ * 公网 `release` 与 `prototypeRelease` 严格隐藏且不可通过页状态挂载。
+ */
+internal fun shouldShowInternalDouyinFixedWorks(
+    isPrototypeEngineering: Boolean = BuildConfig.PROTOTYPE_ENGINEERING,
+    isDebug: Boolean = BuildConfig.DEBUG,
+): Boolean = isPrototypeEngineering || isDebug
+
+/**
  * 首页：AI 与热门应用网络体验一级工作台。
  * 真实 App 场景与 ANEB 网络诊断分开选择；诊断数据不解释为第三方 App 实测。
  */
@@ -121,16 +133,16 @@ fun HomeScreen(
     onOpenDouyinObservation: () -> Unit = {},
     onStartDiagnostic: (AnebTestMode) -> Unit = { onTestModeChange(it); onStart() },
     fixedPlayerContent: @Composable (() -> Unit) -> Unit = { back -> DouyinFixedPlayerPanel(onBack = back) },
+    onStartOtt: (HomeAppScenario) -> Unit = {},
+    onStartOttCheckup: () -> Unit = {},
+    showInternalDouyinFixedWorks: Boolean = shouldShowInternalDouyinFixedWorks(),
 ) {
     val colors = AnebTheme.colors
     var scenario by rememberSaveable { mutableStateOf(HomeAppScenario.DOUYIN_SWIPE) }
-    // A remembered category is not an instruction to connect to a third-party player.
-    // Never save playback intent or resume it after leaving this screen.
-    var explicitChoice by remember(page, running) { mutableStateOf<HomeAppScenario?>(null) }
     if (page == ClassicHomePage.FixedPlayer) {
         val leave = { onPage(ClassicHomePage.Test) }
         BackHandler(onBack = leave)
-        if (running) {
+        if (running || !showInternalDouyinFixedWorks) {
             androidx.compose.runtime.LaunchedEffect(Unit) { leave() }
         } else {
             fixedPlayerContent(leave)
@@ -225,13 +237,25 @@ fun HomeScreen(
                 Text(if (features) "按要回答的问题选择入口。" else "设备报告的连接类型，不代表实测网络质量。",
                     modifier = left.padding(top = 4.dp, bottom = 20.dp), color = colors.muted, fontSize = 13.sp, lineHeight = 21.sp)
                 if (features) {
-                    for (feature in listOf(
-                        HomeFeature(HomeMark.Voice,"实时 AI 语音","看口到耳时延和逐轮抖动",voiceBadge,onOpenVoice),
-                        HomeFeature(HomeMark.Video,"抖音 / 豆包体验伴侣","区分网络估算与真实 App 观察",appBadge,onOpenAppCompanion),
-                        HomeFeature(HomeMark.Record,"抖音上滑观察（手动）","旧版手动录屏与标记，不是固定作品测试",null,if (running) null else onOpenDouyinObservation),
-                        HomeFeature(HomeMark.Layer,"多模态 AI 轨迹","看文本、文档与图像任务视窗",null,onOpenProfiles),
-                        HomeFeature(HomeMark.Link,"主流 AI 直连测通","只核对连接握手，不评价回答快慢",null,onOpenReachBoard),
-                    )) {
+                    val featureItems = buildList {
+                        add(HomeFeature(HomeMark.Voice, "实时 AI 语音", "看口到耳时延和逐轮抖动", voiceBadge, onOpenVoice))
+                        add(HomeFeature(HomeMark.Video, "抖音 / 豆包体验伴侣", "区分网络估算与真实 App 观察", appBadge, onOpenAppCompanion))
+                        add(HomeFeature(HomeMark.Record, "抖音上滑观察（手动）", "旧版手动录屏与标记，不是固定作品测试", null, if (running) null else onOpenDouyinObservation))
+                        if (showInternalDouyinFixedWorks) {
+                            add(
+                                HomeFeature(
+                                    HomeMark.Video,
+                                    "抖音固定作品（内部）",
+                                    "仅内部研发/调试变体可见，用于固定作品对照组观察",
+                                    null,
+                                    if (running) null else { { onPage(ClassicHomePage.FixedPlayer) } },
+                                ),
+                            )
+                        }
+                        add(HomeFeature(HomeMark.Layer, "多模态 AI 轨迹", "看文本、文档与图像任务视窗", null, onOpenProfiles))
+                        add(HomeFeature(HomeMark.Link, "主流 AI 直连测通", "只核对连接握手，不评价回答快慢", null, onOpenReachBoard))
+                    }
+                    for (feature in featureItems) {
                         InfoRow(feature.icon,feature.title,listOfNotNull(feature.summary,feature.badge).joinToString(" · "),
                             onClick = feature.open, ring = false, enabled = feature.open != null)
                         HomeLine()
@@ -247,7 +271,6 @@ fun HomeScreen(
             Spacer(Modifier.height(6.dp))
             HomeCategorySwitch(scenario.service, !running) { service ->
                 if (service != scenario.service) {
-                    explicitChoice = null
                     selectionFor(scenario.service).value = scenario
                     scenario = selectionFor(service).value
                 }
@@ -255,10 +278,9 @@ fun HomeScreen(
             Row(Modifier.fillMaxWidth().selectableGroup().padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 HomeAppScenario.entries.filter { it.service == scenario.service }.forEach { choice ->
-                    val active = choice == scenario && (choice != HomeAppScenario.DOUYIN_SWIPE || explicitChoice == choice)
+                    val active = choice == scenario
                     Box(Modifier.selectable(active, !running, Role.RadioButton) {
                         scenario = choice
-                        explicitChoice = choice
                     }
                         .heightIn(min = 48.dp).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
                         Text(choice.app, modifier = Modifier.clip(CircleShape)
@@ -270,20 +292,27 @@ fun HomeScreen(
             }
             // The HTML lets the launch region take the spare height; keep the info rows anchored near the navigation.
             val hero = (windowHeight - 466.dp).coerceIn(220.dp, 500.dp)
-            Column(Modifier.fillMaxWidth().heightIn(min=hero).padding(vertical=16.dp),
+            Column(Modifier.fillMaxWidth().heightIn(min=hero).padding(vertical=12.dp),
                 horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center) {
-                val awaitingApp = scenario == HomeAppScenario.DOUYIN_SWIPE && explicitChoice == null
-                val heading = if (awaitingApp) "选择一个应用" else scenario.caption
-                val canStart = scenario.showsOfficialPlayer(explicitChoice, running)
-                IdleStartRing(heading, ringDiameter, running, available = canStart, awaitingApp = awaitingApp) {
-                    if (canStart) onPage(ClassicHomePage.FixedPlayer)
+                val heading = scenario.caption
+                val estSec = OttScenarioCatalog.specFor(scenario).estimatedDurationSec
+                IdleStartRing(heading, ringDiameter, running) {
+                    onStartOtt(scenario)
                 }
-                Text(heading, Modifier.padding(top=12.dp), color=colors.ink,
+                Text(heading, Modifier.padding(top=10.dp), color=colors.ink,
                     fontSize=16.sp,lineHeight=22.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Center)
-                Text(if (awaitingApp) "先选择抖音，再点 GO 开始测试"
-                     else if (canStart) "点 GO 进入测试，使用官方播放键播放"
-                     else "此场景尚未接入真实 App 实测",
+                Text("L1 边缘实测 + L2 业务流量回放 · 约 $estSec 秒",
                     Modifier.padding(top=3.dp),color=colors.muted,fontSize=12.sp,lineHeight=18.sp,textAlign=TextAlign.Center)
+                OutlinedButton(
+                    onClick = onStartOttCheckup,
+                    enabled = !running,
+                    modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.brand),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.hairline),
+                ) {
+                    Text("一键体检 6 个 App", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
             }
             notice?.let { Text(it,Modifier.fillMaxWidth().padding(vertical=6.dp),color=colors.fair,fontSize=13.sp) }
             InfoRow(HomeMark.Config,"网络诊断","基础测速 · 高负载并发 · AI 节点仿真",onClick={onPage(ClassicHomePage.Diagnostics)})
@@ -417,7 +446,7 @@ private fun HomeCategorySwitch(
 /** 稳定的双细环开始键：一个入口，运行状态不允许二次启动。 */
 @Composable
 private fun IdleStartRing(caption: String, diameter: androidx.compose.ui.unit.Dp,
-                          running: Boolean, available: Boolean, awaitingApp: Boolean, onStart: () -> Unit) {
+                          running: Boolean, onStart: () -> Unit) {
     val colors = AnebTheme.colors
     val host = LocalView.current
     val reduced = LocalReducedMotion.current
@@ -426,14 +455,9 @@ private fun IdleStartRing(caption: String, diameter: androidx.compose.ui.unit.Dp
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier.size(diameter).onGloballyPositioned { anchor.value = it }.clip(CircleShape)
-                .semantics { contentDescription = when {
-                    awaitingApp -> "尚未选择应用，请从上方选择"
-                    !available -> "$caption 尚未接入"
-                    running -> "$caption 测量中"
-                    else -> "开始$caption"
-                } }
-                .clickable(enabled = available && !running, role = Role.Button) {
-                    if (!available || running) return@clickable
+                .semantics { contentDescription = if (running) "$caption 测量中" else "开始$caption" }
+                .clickable(enabled = !running, role = Role.Button) {
+                    if (running) return@clickable
                     if (!activation.accept(android.os.SystemClock.elapsedRealtime())) return@clickable
                     // The actual start is immediate. Only the decorative drawable survives navigation.
                     val node = anchor.value
@@ -447,12 +471,12 @@ private fun IdleStartRing(caption: String, diameter: androidx.compose.ui.unit.Dp
         ) {
             Canvas(Modifier.matchParentSize()) {
                 val radius = size.minDimension / 2f - 1.dp.toPx()
-                val tint = if (!available) colors.hairline else colors.brand.copy(alpha = if (running) 0.48f else 1f)
+                val tint = colors.brand.copy(alpha = if (running) 0.48f else 1f)
                 drawCircle(tint, radius = radius, style = Stroke(1.6.dp.toPx()))
                 drawCircle(tint, radius = radius - 3.5.dp.toPx(), style = Stroke(1.dp.toPx()))
             }
-            Text(if (awaitingApp) "GO" else if (!available) "未接入" else if (running) "进行中" else "GO", color = if (available) colors.ink else colors.muted,
-                fontSize = if (!awaitingApp && (running || !available)) 23.sp else (diameter.value / 4.5f).sp, lineHeight = 48.sp,
+            Text(if (running) "进行中" else "GO", color = colors.ink,
+                fontSize = if (running) 23.sp else (diameter.value / 4.5f).sp, lineHeight = 48.sp,
                 fontWeight = FontWeight.Medium)
         }
     }

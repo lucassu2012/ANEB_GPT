@@ -8,6 +8,7 @@
          本地导出——绝不进 /results 上报体（阶段3 路测模式，单测锚定） -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- NetGuard.acquireNetwork 的 ConnectivityManager.requestNetwork 需要（normal 权限，R-01/R-14） -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
@@ -17,12 +18,15 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Android 11+ 包可见性：仅声明“真实 App 伴侣对照”所需的 3 个目标包名，
-         用于一键拉起对照实测，不申请 QUERY_ALL_PACKAGES 或无障碍等高危权限。 -->
+    <!-- Android 11+ 包可见性：声明陪测对照与 OTT 实测涉及的 7 个目标应用包名，
+         用于检查安装态与一键跳转拉起，不申请 QUERY_ALL_PACKAGES 或无障碍等高危权限。 -->
     <queries>
         <package android:name="com.ss.android.ugc.aweme" />
         <package android:name="com.larus.nova" />
         <package android:name="com.moonshot.kimichat" />
+        <package android:name="com.deepseek.chat" />
+        <package android:name="com.tencent.mm" />
+        <package android:name="com.phoenix.read" />
     </queries>
 
     <application
@@ -53,6 +57,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync"
             android:stopWithTask="false" />
+
+        <service
+            android:name=".ott.OttCompanionService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+            android:stopWithTask="true" />
 
         <activity
             android:name=".ui.MainActivity"

@@ -24,6 +24,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,6 +61,17 @@ import com.aneb.probe.data.TestRun
 import com.aneb.probe.data.VoiceResultEntity
 import com.aneb.probe.data.VoiceResultRepository
 import com.aneb.probe.engine.AbRunner
+import com.aneb.probe.ott.OttCompanionService
+import com.aneb.probe.ott.OttCompanionSession
+import com.aneb.probe.ott.OttResultStore
+import com.aneb.probe.ott.OttRunner
+import com.aneb.probe.ott.OttScenarioCatalog
+import com.aneb.probe.ott.OttScenarioResult
+import com.aneb.probe.ui.ott.OttCheckupScreen
+import com.aneb.probe.ui.ott.OttHistoryScreen
+import com.aneb.probe.ui.ott.OttScenarioResultView
+import com.aneb.probe.ui.ott.OttSessionController
+import com.aneb.probe.ui.ott.OttTestScreen
 import com.aneb.probe.engine.AnebTestMode
 import com.aneb.probe.engine.BehaviorTracePlan
 import com.aneb.probe.engine.BehaviorTraceRunner
@@ -226,6 +238,10 @@ class MainActivity : ComponentActivity() {
         data class PrototypeResult(val campaignId: String) : Screen
         data object Report : Screen
         data class Share(val model: ShareCard.Model, val returnTo: Result) : Screen
+        data object OttTest : Screen
+        data object OttCheckup : Screen
+        data object OttHistory : Screen
+        data class OttResult(val resultId: String, val fromHistory: Boolean = false) : Screen
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -416,9 +432,26 @@ class MainActivity : ComponentActivity() {
                     var voiceContSample by remember { mutableStateOf<VoiceRunner.Sample?>(null) }
                     var voiceContJob by remember { mutableStateOf<Job?>(null) }
                     var voiceExportStatus by remember { mutableStateOf<String?>(null) }
+                    val ottController = remember {
+                        OttSessionController(lifecycleScope, OttRunner(applicationContext), applicationContext)
+                    }
+                    val ottState by ottController.state.collectAsStateWithLifecycle()
+                    val companionSession by OttCompanionService.session.collectAsStateWithLifecycle()
+                    if (ottState.running) {
+                        DisposableEffect(Unit) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            onDispose {
+                                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            }
+                        }
+                    }
                     val voiceActive = voiceRunning || voiceContRunning
                     val auxiliaryRunning = specialRunSession is SpecialRunSession.Running
-                    val nonPrototypeRunning = runSession is ProbeRunSession.Running || auxiliaryRunning || voiceActive
+                    val nonPrototypeRunning = runSession is ProbeRunSession.Running ||
+                        auxiliaryRunning ||
+                        voiceActive ||
+                        ottState.running ||
+                        companionSession is OttCompanionSession.Running
                     val prototypePresentation = remember(
                         prototypeCampaignSession,
                         prototypeCampaignProgress,
@@ -496,6 +529,53 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    fun startOttScenario(scenario: HomeAppScenario) {
+                        if (running) return
+                        if (!hasActiveNetwork()) {
+                            homeNotice = "当前没有可用网络。连接 WiFi 或蜂窝网络后再试。"
+                            return
+                        }
+                        homeNotice = null
+                        ottController.startScenario(
+                            spec = OttScenarioCatalog.specFor(scenario),
+                            serverUrl = serverUrl,
+                            nodeLabel = ProbeNodeCatalog.labelForUrl(serverUrl),
+                        )
+                        screen = Screen.OttTest
+                    }
+
+                    fun startOttCheckup() {
+                        if (running) return
+                        if (!hasActiveNetwork()) {
+                            homeNotice = "当前没有可用网络。连接 WiFi 或蜂窝网络后再试。"
+                            return
+                        }
+                        homeNotice = null
+                        ottController.startCheckup(
+                            serverUrl = serverUrl,
+                            nodeLabel = ProbeNodeCatalog.labelForUrl(serverUrl),
+                        )
+                        screen = Screen.OttCheckup
+                    }
+
+                    fun startCompanionSampling(result: OttScenarioResult, durationSec: Int) {
+                        if (running) return
+                        val pkg = OttScenarioCatalog.specForId(result.scenarioId)?.packageName ?: return
+                        val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+                        if (launchIntent == null) {
+                            homeNotice = "未安装 ${result.app}（$pkg），无法拉起陪测。"
+                            return
+                        }
+                        OttCompanionService.start(
+                            context = applicationContext,
+                            resultId = result.resultId,
+                            scenarioId = result.scenarioId,
+                            durationSec = durationSec,
+                        )
+                        screen = Screen.OttResult(result.resultId, fromHistory = false)
+                        startActivity(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+
                     fun checkPrototypeNode() {
                         if (prototypeNodeChecking) return
                         prototypeNodeChecking = true
@@ -529,7 +609,9 @@ class MainActivity : ComponentActivity() {
                         otherRunActive =
                             ProbeRunService.session.value is ProbeRunSession.Running ||
                                 ProbeSpecialRunService.session.value is SpecialRunSession.Running ||
-                                voiceActive,
+                                voiceActive ||
+                                ottController.state.value.running ||
+                                OttCompanionService.session.value is OttCompanionSession.Running,
                         session = PrototypeCampaignService.session.value,
                     )
 
@@ -863,6 +945,22 @@ class MainActivity : ComponentActivity() {
                             is Screen.Share -> screen = current.returnTo
                             is Screen.Research -> screen = Screen.AppCompanion
                             is Screen.VideoTheater -> screen = Screen.AppCompanion
+                            is Screen.OttTest, is Screen.OttCheckup -> {
+                                ottController.cancel()
+                                ottController.clearFinished()
+                                screen = Screen.Home
+                            }
+                            is Screen.OttResult -> {
+                                screen = when {
+                                    current.fromHistory -> Screen.OttHistory
+                                    ottState.checkup?.completed == true -> Screen.OttCheckup
+                                    else -> Screen.Home
+                                }
+                            }
+                            is Screen.OttHistory -> {
+                                screen = Screen.Home
+                                tab = MainTab.Results
+                            }
                             is Screen.PrototypeResult -> {
                                 val route = prototypeCampaignResultNavigator.dismiss(
                                     PrototypeCampaignResultRouteState(
@@ -921,6 +1019,8 @@ class MainActivity : ComponentActivity() {
                                         nodeLabel = ProbeNodeCatalog.labelForUrl(serverUrl),
                                         onStart = { requestManualRun() },
                                         onStartDiagnostic = { requestManualRun(it) },
+                                        onStartOtt = ::startOttScenario,
+                                        onStartOttCheckup = ::startOttCheckup,
                                         onOpenDouyinObservation = { if (!running) enterHomeChild(Screen.DouyinObservation(false)) },
                                         onOpenServer = ::openServerScreen,
                                         onOpenPrototype = { screen = Screen.PrototypeMode },
@@ -936,6 +1036,7 @@ class MainActivity : ComponentActivity() {
                                         onOpenReachBoard = { enterHomeChild(Screen.ReachBoard) },
                                     )
                                     MainTab.Results -> HistoryRoute(
+                                        onOpenOttHistory = { screen = Screen.OttHistory },
                                         onOpenDouyinHistory = { screen = Screen.DouyinObservation(true) },
                                         onOpen = { runId ->
                                             screen = Screen.Result(runId, fromHistory = true)
@@ -1188,7 +1289,9 @@ class MainActivity : ComponentActivity() {
                                     running = voiceRunning,
                                     otherRunActive = (runSession is ProbeRunSession.Running) ||
                                         auxiliaryRunning ||
-                                        prototypePresentation.quickRunning,
+                                        prototypePresentation.quickRunning ||
+                                        ottState.running ||
+                                        companionSession is OttCompanionSession.Running,
                                     fellBackToPacedProxy = voiceFellBack,
                                     statusNotice = voiceStatusNotice,
                                     historyVersion = voiceHistoryVersion,
@@ -1206,6 +1309,65 @@ class MainActivity : ComponentActivity() {
                                         exportVoiceRecords("csv", "text/csv", VoiceFormat::buildCsv)
                                     },
                                     onBack = ::leaveHomeChild,
+                                )
+                                is Screen.OttTest -> OttTestScreen(
+                                    state = ottState,
+                                    nodeLabel = ProbeNodeCatalog.labelForUrl(serverUrl),
+                                    onCancel = { ottController.cancel() },
+                                    onRetest = {
+                                        val spec = ottState.scenarioId?.let { OttScenarioCatalog.specForId(it) }
+                                            ?: OttScenarioCatalog.specFor(HomeAppScenario.DOUYIN_SWIPE)
+                                        ottController.clearFinished()
+                                        ottController.startScenario(spec, serverUrl, ProbeNodeCatalog.labelForUrl(serverUrl))
+                                    },
+                                    onBack = {
+                                        ottController.cancel()
+                                        ottController.clearFinished()
+                                        screen = Screen.Home
+                                    },
+                                    onOpenApiKeySetup = { screen = Screen.ApiProbe },
+                                    companionSession = companionSession,
+                                    onStartCompanion = ::startCompanionSampling,
+                                    onStopCompanion = { OttCompanionService.stop(applicationContext) },
+                                    isAppInstalled = { pkg -> packageManager.getLaunchIntentForPackage(pkg) != null },
+                                    onOpenResultDetail = { id -> screen = Screen.OttResult(id, fromHistory = false) },
+                                )
+                                is Screen.OttCheckup -> OttCheckupScreen(
+                                    state = ottState,
+                                    nodeLabel = ProbeNodeCatalog.labelForUrl(serverUrl),
+                                    onCancel = { ottController.cancel() },
+                                    onRetest = {
+                                        ottController.clearFinished()
+                                        ottController.startCheckup(serverUrl, ProbeNodeCatalog.labelForUrl(serverUrl))
+                                    },
+                                    onOpenResultDetail = { id -> screen = Screen.OttResult(id, fromHistory = false) },
+                                    onBack = {
+                                        ottController.cancel()
+                                        ottController.clearFinished()
+                                        screen = Screen.Home
+                                    },
+                                )
+                                is Screen.OttHistory -> OttHistoryRoute(
+                                    onOpenDetail = { id -> screen = Screen.OttResult(id, fromHistory = true) },
+                                    onBack = {
+                                        screen = Screen.Home
+                                        tab = MainTab.Results
+                                    },
+                                )
+                                is Screen.OttResult -> OttResultRoute(
+                                    resultId = s.resultId,
+                                    companionSession = companionSession,
+                                    onStartCompanion = ::startCompanionSampling,
+                                    onStopCompanion = { OttCompanionService.stop(applicationContext) },
+                                    isAppInstalled = { pkg -> packageManager.getLaunchIntentForPackage(pkg) != null },
+                                    onOpenApiKeySetup = { screen = Screen.ApiProbe },
+                                    onBack = {
+                                        screen = when {
+                                            s.fromHistory -> Screen.OttHistory
+                                            ottState.checkup?.completed == true -> Screen.OttCheckup
+                                            else -> Screen.Home
+                                        }
+                                    },
                                 )
                                 is Screen.Servers -> ServerScreen(
                                     currentUrl = serverUrl,
@@ -1315,6 +1477,8 @@ class MainActivity : ComponentActivity() {
         nodeLabel: String,
         onStart: () -> Unit,
         onStartDiagnostic: (AnebTestMode) -> Unit,
+        onStartOtt: (HomeAppScenario) -> Unit,
+        onStartOttCheckup: () -> Unit,
         onOpenDouyinObservation: () -> Unit,
         onOpenServer: () -> Unit,
         onOpenPrototype: () -> Unit,
@@ -1359,6 +1523,8 @@ class MainActivity : ComponentActivity() {
             nodeLabel = nodeLabel,
             onStart = onStart,
             onStartDiagnostic = onStartDiagnostic,
+            onStartOtt = onStartOtt,
+            onStartOttCheckup = onStartOttCheckup,
             onOpenDouyinObservation = onOpenDouyinObservation,
             onOpenServer = onOpenServer,
             onOpenPrototype = onOpenPrototype,
@@ -1534,6 +1700,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun HistoryRoute(
+        onOpenOttHistory: () -> Unit,
         onOpenDouyinHistory: () -> Unit,
         onOpen: (String) -> Unit,
         onOpenBasic: (String) -> Unit,
@@ -1598,6 +1765,7 @@ class MainActivity : ComponentActivity() {
             onBack = onBack,
             showBack = showBack,
             onOpenResearch = { researchOpen = true },
+            onOpenOttHistory = onOpenOttHistory,
             onOpenDouyinHistory = onOpenDouyinHistory,
             voiceResults = history.voiceResults,
             onOpenVoice = onOpenVoice,
@@ -1667,6 +1835,64 @@ class MainActivity : ComponentActivity() {
                 comparisonExportStatus = null
             },
         )
+    }
+
+    @Composable
+    private fun OttHistoryRoute(
+        onOpenDetail: (String) -> Unit,
+        onBack: () -> Unit,
+    ) {
+        val results by produceState<List<OttScenarioResult>>(initialValue = emptyList()) {
+            value = withContext(Dispatchers.IO) {
+                runCatching { OttResultStore(applicationContext).list() }.getOrDefault(emptyList())
+            }
+        }
+        OttHistoryScreen(
+            results = results,
+            onOpenDetail = onOpenDetail,
+            onBack = onBack,
+        )
+    }
+
+    @Composable
+    private fun OttResultRoute(
+        resultId: String,
+        companionSession: OttCompanionSession,
+        onStartCompanion: (OttScenarioResult, Int) -> Unit,
+        onStopCompanion: () -> Unit,
+        isAppInstalled: (String) -> Boolean,
+        onOpenApiKeySetup: () -> Unit,
+        onBack: () -> Unit,
+    ) {
+        val loaded by produceState<OttScenarioResult?>(initialValue = null, resultId, companionSession) {
+            value = withContext(Dispatchers.IO) {
+                runCatching { OttResultStore(applicationContext).getById(resultId) }.getOrNull()
+            }
+        }
+        val r = loaded
+        if (r != null) {
+            OttScenarioResultView(
+                result = r,
+                onRetest = null,
+                onBack = onBack,
+                onOpenApiKeySetup = onOpenApiKeySetup,
+                companionSession = companionSession,
+                onStartCompanion = { sec -> onStartCompanion(r, sec) },
+                onStopCompanion = onStopCompanion,
+                isAppInstalled = isAppInstalled,
+            )
+        } else {
+            androidx.compose.foundation.layout.Column(
+                Modifier.fillMaxSize().padding(16.dp),
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            ) {
+                Text("未找到该 OTT 实测记录", color = AnebTheme.colors.muted)
+                androidx.compose.material3.TextButton(onClick = onBack) {
+                    Text("返回", color = AnebTheme.colors.brand)
+                }
+            }
+        }
     }
 
     @Composable
