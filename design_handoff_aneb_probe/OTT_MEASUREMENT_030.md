@@ -44,4 +44,19 @@ ANEB 0.3.0 面向公网用户提供三大热门 OTT 业务场景（AI 应用、�
 
 ## 7. P40 验收
 
-（待 M5 Step 4 实机验收完成后补充实际得分、结论与证据路径。）
+- **验收设备与包体**：HUAWEI P40 Pro（`8MY0221126002537`，HarmonyOS / Android 10，Wi-Fi 5 GHz `-49` ~ `-51 dBm`，无 VPN/抓包工具），原位覆盖安装正式签名包 `ANEB 0.3.0 (versionCode=30)`，APK SHA-256 `8f10a472b21bdd0e1e91fab44e4d57f87a1352400842b87d394829d15fa05fac`（Node-E01 `miw2` `/api/v1/serverinfo` HTTP 200）。
+- **单场景与 6 应用一键体检实测结果**：
+  - 首页确认「抖音 · 上滑刷视频」与「一键体检 6 个 App」可达，未保留未接入提示。
+  - DeepSeek 单场景实测：`94` 分（`EXCELLENT`），边缘 `3/3` 可达，`l2=ok`，未配 Key 时正确展示 L3 提示与跳转入口。
+  - 6 应用全场景体检（全部 `l2=ok`、全部 `edge_reach=3/3`）：
+    - DeepSeek · 文本问答：`94` 分（`EXCELLENT`）
+    - 豆包 · 文本问答：`97` 分（`EXCELLENT`）
+    - 抖音 · 上滑刷视频：`94` 分（`EXCELLENT`）
+    - 红果短剧 · 选集播放：`97` 分（`EXCELLENT`，标注字节跳动共用边缘；因未安装仅保留禁用「未安装 红果短剧」）
+    - 豆包 · AI 语音对话：`96` 分（`EXCELLENT`）
+    - 微信 · 一对一语音通话：`92` 分（`EXCELLENT`）
+- **历史与陪测验收**：
+  - OTT 实测记录共展示 `16` 条历史档案（`>= 7`）。
+  - DeepSeek 30 秒引导陪测自动切出至 `com.deepseek.chat` 并按秒采样 `30` 个点（静态空置期间整机 `rx_p50=0.00 Mbps`，公网边缘 TCP RTT `P50=68.4 ms`），切回主界后渲染「陪测采样」区块，无任何敏感串（`sk-` / `Bearer` / `Authorization`）入日志或崩溃。
+- **证据与清场**：现场准入与验收后清场均已核验（`CLEAN=True`，恢复桌面焦点与 `stay_on_while_plugged_in=0`），证据保存在工作区外部目录 `E:\G Project\ANEB\Research\AppScenarioReview\android-030\`（含 `preflight.json`、`cleanup.json`、`pass.json`、`01-home.png` 至 `05-companion-result.png` 与 `logcat-anebott.txt`）。
+
