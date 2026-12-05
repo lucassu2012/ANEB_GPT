@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -38,7 +37,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -60,13 +58,12 @@ import com.aneb.probe.engine.LiveTelemetry
 import com.aneb.probe.ui.components.AnebGlyph
 import com.aneb.probe.ui.components.AnebIcon
 import com.aneb.probe.ui.components.AnebMetric
-import com.aneb.probe.ui.components.AnebMetricTrio
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.aneb.probe.ui.components.AnebWordmark
-import com.aneb.probe.ui.components.pressable
 import com.aneb.probe.ui.theme.AnebTheme
 import com.aneb.probe.ui.theme.LocalReducedMotion
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -99,19 +96,17 @@ fun TestingScreen(
 
     // 优先使用 250ms 高敏短窗瞬时 SSE 到达速率，大幅提升刷新灵敏度与波动幅度表现
     val instantRate = telemetry.fastStreamRatePerSec ?: telemetry.streamArrivalRatePerSec
-    val rateHistory = remember { mutableStateListOf<Double>() }
-    LaunchedEffect(
-        instantRate,
-        telemetry.upMbps,
-        telemetry.liveRecentIntervalsMs.size,
-        telemetry.liveStreamEvents,
-        telemetry.liveSubPhase,
-    ) {
+    val series = when {
+        telemetry.streamActive -> "到达速率（ev/s）"
+        telemetry.liveSubPhase == "upload" -> "上行速率（Mbps）"
+        else -> "链路 RTT（ms）"
+    }
+    val rateHistory = remember(progress.runId, activeProfileId, series) { mutableStateListOf<Double>() }
+    LaunchedEffect(progress.runId, activeProfileId, series, telemetry) {
         val sample = when {
-            telemetry.streamActive && instantRate != null -> instantRate
-            telemetry.liveSubPhase == "upload" && telemetry.upMbps != null -> telemetry.upMbps
-            telemetry.liveRecentIntervalsMs.isNotEmpty() -> telemetry.liveRecentIntervalsMs.last()
-            else -> null
+            telemetry.streamActive -> instantRate
+            telemetry.liveSubPhase == "upload" -> telemetry.upMbps
+            else -> telemetry.rttMs
         }
         if (sample != null && sample.isFinite() && sample >= 0.0) {
             rateHistory += sample
@@ -124,25 +119,16 @@ fun TestingScreen(
             .fillMaxSize()
             .background(colors.background)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 18.dp),
     ) {
         // ---- 顶栏 ----
-        Box(Modifier.fillMaxWidth().height(46.dp)) {
-            Text(
-                "×",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Light,
-                color = colors.ink.copy(alpha = 0.78f),
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .pressable(onClick = onCancel)
-                    .padding(horizontal = 3.dp, vertical = 6.dp),
-            )
+        Box(Modifier.fillMaxWidth().height(52.dp)) {
+            LiveNavControl(LiveMark.Close, "取消测量", onCancel, Modifier.align(Alignment.CenterStart))
             AnebWordmark(Modifier.align(Alignment.Center))
             Text(
                 "${(progress.fraction * 100).roundToInt()}%",
-                fontSize = 10.5.sp,
-                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                style = com.aneb.probe.ui.theme.AnebType.StatValue,
                 fontWeight = FontWeight.Bold,
                 color = colors.brand,
                 modifier = Modifier.align(Alignment.CenterEnd),
@@ -157,14 +143,18 @@ fun TestingScreen(
         Spacer(Modifier.height(8.dp))
         LiveHighFreqTelemetryConsole(
             telemetry = telemetry,
-            activeProfileId = activeProfileId,
             instantRate = instantRate,
             rateHistory = rateHistory.toList(),
+            seriesLabel = series,
         )
 
         Spacer(Modifier.height(10.dp))
 
         // ---- 下半区：严格固定高度（368dp）真实业务场景滚动视窗（大小恒定不跳动）----
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
+        Spacer(Modifier.height(16.dp))
+        Text("业务现场", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
+        Spacer(Modifier.height(5.dp))
         AuthenticWorkloadViewport(
             profileId = activeProfileId,
             runId = progress.runId,
@@ -175,6 +165,7 @@ fun TestingScreen(
 
         // ---- 底部紧凑链路与节点信息条 ----
         Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
         FooterStatusStrip(
             nodeLabel = nodeLabel,
             telemetry = telemetry,
@@ -191,47 +182,33 @@ private fun ScenarioPipelineStepper(
 ) {
     val colors = AnebTheme.colors
     val steps = listOf(
-        Triple("s1_chat", AnebGlyph.Chat, "01 AI 对话"),
-        Triple("s2_coding_agent", AnebGlyph.Code, "02 编码 Agent"),
-        Triple("s3_multimodal", AnebGlyph.Image, "03 多模态巡检"),
+        "s1_chat" to "AI 对话", "s2_coding_agent" to "编码 Agent", "s3_multimodal" to "多模态巡检",
     )
     val activeIdx = steps.indexOfFirst { it.first == activeProfileId }.takeIf { it >= 0 }
         ?: progress.scenarioIndex.coerceIn(0, 2)
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        steps.forEachIndexed { idx, (_, glyph, label) ->
-            val current = idx == activeIdx
-            val done = idx < activeIdx || progress.finished
-            val accent = when {
-                current -> colors.brand
-                done -> colors.excellent
-                else -> colors.faint
-            }
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (current) accent.copy(alpha = 0.14f) else Color(0x660B1020))
-                    .border(1.dp, if (current) accent.copy(alpha = 0.55f) else colors.hairline, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                AnebIcon(glyph = if (done && !current) AnebGlyph.Check else glyph, tint = accent, size = 12.dp)
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    label,
-                    fontSize = 9.sp,
-                    fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (current || done) colors.ink else colors.faint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+    Box(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(1.dp).align(Alignment.BottomCenter).background(colors.hairline))
+        Row(Modifier.fillMaxWidth()) {
+            steps.forEachIndexed { idx, (_, label) ->
+                val current = idx == activeIdx
+                val state = when {
+                    progress.finished || idx < activeIdx -> "已完成"
+                    current -> "当前阶段"
+                    else -> "待执行"
+                }
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) { stateDescription = state },
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (idx < activeIdx || progress.finished) {
+                            AnebIcon(glyph = AnebGlyph.Check, tint = colors.muted, size = 12.dp)
+                            Spacer(Modifier.width(3.dp))
+                        }
+                        Text(label, fontSize = 12.sp, fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (current) colors.ink else colors.muted)
+                    }
+                    Box(Modifier.width(32.dp).height(2.dp).background(if (current) colors.brand else Color.Transparent))
+                }
             }
         }
     }
@@ -244,46 +221,50 @@ private fun TopQualityMetrics(
 ) {
     val colors = AnebTheme.colors
     val thirdMetric = if (activeProfileId == "s3_multimodal" && telemetry.upMbps != null) {
-        AnebMetric("上行吞吐", String.format(Locale.ROOT, "%.1f", telemetry.upMbps), "Mbps", colors.excellent)
+        AnebMetric("上行吞吐", String.format(Locale.ROOT, "%.1f", telemetry.upMbps), "Mbps")
     } else if (telemetry.ttftMs != null) {
-        AnebMetric("首字 TTFT", "${telemetry.ttftMs.roundToInt()}", "ms", colors.brand2)
+        AnebMetric("首字 TTFT", "${telemetry.ttftMs.roundToInt()}", "ms")
     } else if (telemetry.liveStreamGapMs != null && telemetry.streamActive) {
-        AnebMetric("实时间隔", "${telemetry.liveStreamGapMs.roundToInt()}", "ms", colors.brand2)
+        AnebMetric("实时间隔", "${telemetry.liveStreamGapMs.roundToInt()}", "ms")
     } else {
         AnebMetric("首字 TTFT", "—", "ms")
     }
-    AnebMetricTrio(
+    Row(Modifier.fillMaxWidth().padding(vertical = 15.dp)) {
         listOf(
-            AnebMetric("链路 RTT", telemetry.rttMs?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "—", "ms", colors.brand),
+            AnebMetric("链路 RTT", telemetry.rttMs?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "—", "ms"),
             AnebMetric("实时抖动", telemetry.jitterMs?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "—", "ms"),
             thirdMetric,
-        ),
-    )
+        ).forEach { metric ->
+            Column(Modifier.weight(1f)) {
+                Text(metric.label, fontSize = 12.sp, color = colors.muted)
+                Text(buildAnnotatedString {
+                    append(metric.value)
+                    withStyle(SpanStyle(fontSize = 12.sp, color = colors.muted)) { append(" ${metric.unit}") }
+                }, color = colors.ink, fontSize = 21.sp)
+            }
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
 }
 
 /**
  * 22Hz 高频实时网络与 SSE 示波台：
  * - 上方主读数以 250ms 高敏短窗速率实时跳动；
- * - 116dp 固定示波窗同时绘制「36 柱毫秒级到达间隔微脉冲（自动缩放放大波动幅度）」+
+ * - 100dp 固定示波窗同时绘制「36 柱毫秒级到达间隔微脉冲（自动缩放放大波动幅度）」+
  *   「自动缩放高速率折线 + 末尾发光扫描点」，确保任何 2–50ms 网络波动与停顿瞬间肉眼可见。
  */
 @Composable
 private fun LiveHighFreqTelemetryConsole(
     telemetry: LiveTelemetry,
-    activeProfileId: String?,
     instantRate: Double?,
     rateHistory: List<Double>,
+    seriesLabel: String,
 ) {
     val colors = AnebTheme.colors
     val gapMs = telemetry.liveStreamGapMs
     val stallingNow = telemetry.streamActive && gapMs != null && gapMs >= 250.0
     val subPhase = telemetry.liveSubPhase
-    val accent = when {
-        stallingNow -> colors.poor
-        activeProfileId == "s2_coding_agent" -> colors.brand2
-        activeProfileId == "s3_multimodal" -> colors.excellent
-        else -> colors.brand
-    }
+    val accent = if (stallingNow) colors.poor else colors.brand
 
     val (metricTitle, metricValue, metricUnit) = when {
         telemetry.streamActive && instantRate != null -> Triple(
@@ -309,16 +290,14 @@ private fun LiveHighFreqTelemetryConsole(
         else -> Triple("SSE 实时到达速率", "—", "ev/s")
     }
 
-    val intervals = telemetry.liveRecentIntervalsMs
+    // Before the second SSE event the engine may supply Echo RTTs as fallback, not SSE gaps.
+    val intervals = if (telemetry.streamActive && telemetry.liveStreamEvents < 2) emptyList() else telemetry.liveRecentIntervalsMs
     val peakInterval = intervals.maxOrNull()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF0A1020))
-            .border(1.dp, if (stallingNow) colors.poor.copy(alpha = 0.6f) else accent.copy(alpha = 0.34f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(vertical = 8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -326,19 +305,17 @@ private fun LiveHighFreqTelemetryConsole(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LivePulseDot(accent)
-                    Spacer(Modifier.width(6.dp))
-                    Text(metricTitle, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = colors.ink, maxLines = 1)
-                }
+                Text(metricTitle, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.ink)
                 Text(
                     buildString {
                         append("事件 ${telemetry.liveStreamEvents.takeIf { it > 0 } ?: telemetry.tokensReceived}")
                         if (telemetry.stallCount > 0) append(" · 累计卡顿 ${telemetry.stallCount}")
-                        peakInterval?.let { append(" · 峰值间隔 ${it.roundToInt()}ms") }
+                        peakInterval?.let {
+                            append(if (telemetry.streamActive) " · 峰值间隔 " else " · 峰值 RTT ")
+                            append("${it.roundToInt()}ms")
+                        }
                     },
-                    fontSize = 8.5.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
                     color = colors.muted,
                     modifier = Modifier.padding(top = 2.dp),
                 )
@@ -346,16 +323,14 @@ private fun LiveHighFreqTelemetryConsole(
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     metricValue,
-                    fontSize = 24.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Medium,
                     color = accent,
                 )
                 Spacer(Modifier.width(3.dp))
                 Text(
                     metricUnit,
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
                     color = colors.muted,
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
@@ -364,148 +339,12 @@ private fun LiveHighFreqTelemetryConsole(
 
         Spacer(Modifier.height(8.dp))
 
-        // 116dp 固定高度双层高动态示波窗（脉冲柱 + 自动缩放高速率曲线）
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(116.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(
-                    Brush.verticalGradient(listOf(Color(0xFF050914), Color(0xFF0A1328))),
-                )
-                .border(1.dp, accent.copy(alpha = 0.24f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 7.dp, vertical = 6.dp),
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                // 背景刻度网格
-                listOf(0.25f, 0.50f, 0.75f).forEach { frac ->
-                    drawLine(
-                        color = Color(0x226890C8),
-                        start = Offset(0f, h * frac),
-                        end = Offset(w, h * frac),
-                        strokeWidth = 0.8.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
-                    )
-                }
-
-                // 第 1 层：毫秒级到达间隔脉冲柱（自动以 min..max 动态拉伸，放大真实微抖动！）
-                val bars = intervals.takeLast(36)
-                if (bars.isNotEmpty()) {
-                    val bMin = (bars.minOrNull() ?: 0.0) * 0.75
-                    val bMax = maxOf(bMin + 8.0, (bars.maxOrNull() ?: 25.0) * 1.08)
-                    val span = (bMax - bMin).coerceAtLeast(1.0)
-                    val gap = 2.dp.toPx()
-                    val barW = ((w - gap * (bars.size - 1)) / bars.size.coerceAtLeast(1)).coerceIn(2f, 10f)
-                    val offsetX = (w - bars.size * (barW + gap) + gap).coerceAtLeast(0f)
-                    bars.forEachIndexed { idx, v ->
-                        val norm = ((v - bMin) / span).toFloat().coerceIn(0.10f, 0.94f)
-                        val barH = h * norm
-                        val x = offsetX + idx * (barW + gap)
-                        val isSpike = v >= 120.0
-                        val barColor = if (isSpike) colors.poor else accent.copy(alpha = 0.42f)
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(
-                                listOf(barColor.copy(alpha = 0.85f), barColor.copy(alpha = 0.12f)),
-                                startY = h - barH,
-                                endY = h,
-                            ),
-                            topLeft = Offset(x, h - barH),
-                            size = Size(barW, barH),
-                            cornerRadius = CornerRadius(barW * 0.35f, barW * 0.35f),
-                        )
-                    }
-                }
-
-                // 第 2 层：250ms 高敏瞬时速率/时延发光折线（自动围绕活跃区间 min..max 缩放，充满 75% 纵深！）
-                if (rateHistory.size >= 2) {
-                    val rMinRaw = rateHistory.minOrNull() ?: 0.0
-                    val rMaxRaw = rateHistory.maxOrNull() ?: 10.0
-                    val pad = maxOf((rMaxRaw - rMinRaw) * 0.22, maxOf(rMaxRaw * 0.08, 2.5))
-                    val lo = (rMinRaw - pad).coerceAtLeast(0.0)
-                    val hi = rMaxRaw + pad
-                    val span = (hi - lo).coerceAtLeast(1.0)
-                    val stepX = w / (rateHistory.size - 1).coerceAtLeast(1)
-
-                    val strokePath = Path()
-                    val fillPath = Path()
-                    var lastX = 0f
-                    var lastY = h * 0.5f
-                    rateHistory.forEachIndexed { idx, v ->
-                        val x = idx * stepX
-                        val norm = ((v - lo) / span).toFloat().coerceIn(0.08f, 0.94f)
-                        val y = h * (1f - norm)
-                        lastX = x
-                        lastY = y
-                        if (idx == 0) {
-                            strokePath.moveTo(x, y)
-                            fillPath.moveTo(x, h)
-                            fillPath.lineTo(x, y)
-                        } else {
-                            strokePath.lineTo(x, y)
-                            fillPath.lineTo(x, y)
-                        }
-                    }
-                    fillPath.lineTo(lastX, h)
-                    fillPath.close()
-                    drawPath(
-                        path = fillPath,
-                        brush = Brush.verticalGradient(
-                            listOf(accent.copy(alpha = 0.25f), Color.Transparent),
-                        ),
-                    )
-                    drawPath(
-                        path = strokePath,
-                        color = Color(0xFFF2FBFF),
-                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
-                    )
-                    // 右端发光实时扫描点
-                    drawCircle(accent.copy(alpha = 0.35f), radius = 6.5.dp.toPx(), center = Offset(lastX, lastY))
-                    drawCircle(Color.White, radius = 2.8.dp.toPx(), center = Offset(lastX, lastY))
-                }
-            }
-
-            // 角标 HUD
-            Row(
-                modifier = Modifier.align(Alignment.TopStart),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Text(
-                    "22Hz TELEMETRY",
-                    fontSize = 7.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = accent,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color(0xCC060A16))
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                )
-                if (stallingNow) {
-                    Text(
-                        "流式停顿 ${gapMs?.roundToInt()} ms",
-                        fontSize = 8.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.poor,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(colors.poor.copy(alpha = 0.18f))
-                            .border(1.dp, colors.poor.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.5.dp),
-                    )
-                }
-            }
-            if (rateHistory.size < 2 && intervals.isEmpty()) {
-                Text(
-                    "正在建立测试链路并采集首个 Echo / SSE 到达样本…",
-                    fontSize = 9.sp,
-                    color = colors.faint,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
-        }
+        ActualSampleChart(
+            bars = intervals.takeLast(36), line = rateHistory,
+            barsLabel = if (telemetry.streamActive) "柱：到达间隔（ms）" else "柱：Echo RTT（ms）",
+            lineLabel = "线：采样趋势 · $seriesLabel",
+        )
+        if (stallingNow) Text("流式停顿 ${gapMs?.roundToInt()} ms", color = colors.poor, fontSize = 12.sp)
     }
 }
 
@@ -536,11 +375,7 @@ private fun AuthenticWorkloadViewport(
             RealisticScenarioCatalog.pickIndex(runId, RealisticScenarioCatalog.multimodalVisionCases.size),
         ]
     }
-    val stageAccent = when (profileId) {
-        "s2_coding_agent" -> colors.brand2
-        "s3_multimodal" -> colors.excellent
-        else -> colors.brand
-    }
+    val stageAccent = colors.brand
     val glyph = when (profileId) {
         "s2_coding_agent" -> AnebGlyph.Code
         "s3_multimodal" -> AnebGlyph.Image
@@ -561,30 +396,18 @@ private fun AuthenticWorkloadViewport(
         telemetry.liveSubPhase == "think" -> "深度推理中…"
         else -> "$phaseName 就绪"
     }
-    val statusColor = when {
-        stallingNow -> colors.poor
-        telemetry.streamActive -> colors.excellent
-        else -> stageAccent
-    }
+    val statusColor = if (stallingNow) colors.poor else colors.muted
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(368.dp) // 严格固定高度：内容在内部自动滚动，外框大小永不变动
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF0A0E1B))
-            .border(
-                1.dp,
-                if (stallingNow) colors.poor.copy(alpha = 0.65f) else stageAccent.copy(alpha = 0.38f),
-                RoundedCornerShape(16.dp),
-            ),
+            .height(368.dp), // 严格固定高度：内容在内部自动滚动，外框大小永不变动
     ) {
         // ---- 仿真实应用固定顶栏 ----
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF10172B))
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -593,25 +416,18 @@ private fun AuthenticWorkloadViewport(
                 Spacer(Modifier.width(7.dp))
                 Text(
                     headerTitle,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
                     color = colors.ink,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.width(6.dp))
             Text(
                 statusText,
-                fontSize = 8.5.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
                 color = statusColor,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(statusColor.copy(alpha = 0.14f))
-                    .border(1.dp, statusColor.copy(alpha = 0.4f), CircleShape)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
@@ -621,7 +437,7 @@ private fun AuthenticWorkloadViewport(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .padding(12.dp),
+                .padding(vertical = 8.dp),
         ) {
             when (profileId) {
                 "s2_coding_agent" -> CodingWorkspaceBody(codingCase = codingCase, telemetry = telemetry)
@@ -662,15 +478,14 @@ private fun ChatWorkspaceBody(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Text(
                 chatCase.prompt,
-                fontSize = 10.5.sp,
-                lineHeight = 15.5.sp,
+                fontSize = 14.sp,
+                lineHeight = 21.sp,
                 color = colors.ink,
                 modifier = Modifier
-                    .fillMaxWidth(0.88f)
-                    .clip(RoundedCornerShape(13.dp, 13.dp, 3.dp, 13.dp))
-                    .background(Color(0xFF1A294A))
-                    .border(1.dp, colors.brand.copy(alpha = 0.28f), RoundedCornerShape(13.dp, 13.dp, 3.dp, 13.dp))
-                    .padding(horizontal = 11.dp, vertical = 8.dp),
+                    .fillMaxWidth(0.90f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.hairline.copy(alpha = .45f))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
 
@@ -681,22 +496,19 @@ private fun ChatWorkspaceBody(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF0D1426))
-                    .border(1.dp, colors.hairline, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(vertical = 7.dp),
             ) {
                 Text(
                     if (revealed > 0) chatCase.thinkingLabelDone else chatCase.thinkingLabelActive,
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.brand,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.muted,
                 )
                 Text(
                     chatCase.thinkingBody.substring(0, thinkRevealed),
-                    fontSize = 9.sp,
-                    lineHeight = 13.5.sp,
-                    color = colors.faint,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    color = colors.muted,
                     modifier = Modifier.padding(top = 3.dp),
                 )
             }
@@ -704,30 +516,14 @@ private fun ChatWorkspaceBody(
         }
 
         // AI 流式回复正文（按真实 SSE 到达逐字推进，自动跟底滚动）
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Box(
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .background(colors.brand.copy(alpha = 0.16f))
-                    .border(1.dp, colors.brand.copy(alpha = 0.55f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("AI", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = colors.brand)
-            }
-            Spacer(Modifier.width(8.dp))
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(4.dp, 13.dp, 13.dp, 13.dp))
-                    .background(Color(0xFF101930))
-                    .border(1.dp, colors.hairline, RoundedCornerShape(4.dp, 13.dp, 13.dp, 13.dp))
-                    .padding(horizontal = 11.dp, vertical = 9.dp),
-            ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text("AI 回复", fontSize = 12.sp, color = colors.muted)
+            Spacer(Modifier.height(4.dp))
+            Column(Modifier.fillMaxWidth()) {
                 if (shown.isEmpty()) {
                     Text(
                         "正在等待首字流式响应到达…",
-                        fontSize = 10.sp,
+                        fontSize = 13.sp,
                         color = colors.muted,
                     )
                 } else {
@@ -740,8 +536,8 @@ private fun ChatWorkspaceBody(
                                 }
                             }
                         },
-                        fontSize = 10.5.sp,
-                        lineHeight = 16.5.sp,
+                        fontSize = 14.sp,
+                        lineHeight = 22.sp,
                         color = colors.ink,
                     )
                 }
@@ -814,10 +610,7 @@ private fun CodingWorkspaceBody(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF0C1223))
-                .border(1.dp, colors.brand2.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .padding(vertical = 7.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(
@@ -827,7 +620,7 @@ private fun CodingWorkspaceBody(
             ) {
                 Text(
                     "AGENT TOOL CHAIN · ${codingCase.branch}",
-                    fontSize = 8.sp,
+                    fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.brand2,
@@ -837,7 +630,7 @@ private fun CodingWorkspaceBody(
                 )
                 Text(
                     "$completedTools/${toolSteps.size}",
-                    fontSize = 8.sp,
+                    fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     color = colors.muted,
                 )
@@ -858,7 +651,7 @@ private fun CodingWorkspaceBody(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         step,
-                        fontSize = 8.5.sp,
+                        fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         color = if (done || active) colors.ink else colors.faint,
                         maxLines = 1,
@@ -872,9 +665,7 @@ private fun CodingWorkspaceBody(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF070B16))
-                .border(1.dp, colors.hairline, RoundedCornerShape(10.dp))
+                .background(colors.hairline.copy(alpha = .22f))
                 .padding(vertical = 6.dp),
         ) {
             Row(
@@ -885,7 +676,7 @@ private fun CodingWorkspaceBody(
             ) {
                 Text(
                     codingCase.fullPath,
-                    fontSize = 8.5.sp,
+                    fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     color = colors.muted,
                     maxLines = 1,
@@ -894,7 +685,7 @@ private fun CodingWorkspaceBody(
                 )
                 Text(
                     codingCase.diffStat,
-                    fontSize = 8.5.sp,
+                    fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     color = colors.excellent,
@@ -905,8 +696,8 @@ private fun CodingWorkspaceBody(
             visibleLines.forEachIndexed { pos, (origIdx, marker, partialLine) ->
                 val isTypingTail = telemetry.streamActive && pos == visibleLines.lastIndex && charBudget < totalChars
                 val bg = when (marker) {
-                    '+' -> Color(0x2629D99A)
-                    '-' -> Color(0x26FF5B73)
+                    '+' -> colors.excellent.copy(alpha = .15f)
+                    '-' -> colors.poor.copy(alpha = .15f)
                     else -> Color.Transparent
                 }
                 val markerColor = when (marker) {
@@ -922,14 +713,14 @@ private fun CodingWorkspaceBody(
                 ) {
                     Text(
                         String.format(Locale.ROOT, "%3d", codingCase.baseLineNumber + origIdx),
-                        fontSize = 8.5.sp,
+                        fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         color = colors.faint,
                         modifier = Modifier.width(24.dp),
                     )
                     Text(
                         marker.toString(),
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         color = markerColor,
@@ -944,8 +735,8 @@ private fun CodingWorkspaceBody(
                             typeColor = colors.brand,
                             litColor = colors.fair,
                         ),
-                        fontSize = 9.sp,
-                        lineHeight = 13.5.sp,
+                        fontSize = 11.sp,
+                        lineHeight = 17.sp,
                         fontFamily = FontFamily.Monospace,
                     )
                 }
@@ -1013,7 +804,7 @@ private fun MultimodalWorkspaceBody(
                 if (isUploading) {
                     val splitY = h * upFrac.coerceIn(0.05f, 0.98f)
                     drawRect(
-                        color = Color(0x99050A16),
+                        color = Color.Black.copy(alpha = .60f),
                         topLeft = Offset(0f, splitY),
                         size = Size(w, h - splitY),
                     )
@@ -1044,7 +835,7 @@ private fun MultimodalWorkspaceBody(
             }
             Text(
                 "${visionCase.fileName} · ${visionCase.resolutionTag}",
-                fontSize = 8.sp,
+                fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
@@ -1052,7 +843,7 @@ private fun MultimodalWorkspaceBody(
                     .align(Alignment.TopStart)
                     .padding(7.dp)
                     .clip(RoundedCornerShape(5.dp))
-                    .background(Color(0xC8050A16))
+                    .background(Color.Black.copy(alpha = .78f))
                     .padding(horizontal = 6.dp, vertical = 2.5.dp),
             )
             Text(
@@ -1062,7 +853,7 @@ private fun MultimodalWorkspaceBody(
                 } else {
                     visionCase.detectionSummary
                 },
-                fontSize = 8.sp,
+                fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 color = if (isUploading) colors.brand else colors.excellent,
@@ -1070,7 +861,7 @@ private fun MultimodalWorkspaceBody(
                     .align(Alignment.TopEnd)
                     .padding(7.dp)
                     .clip(RoundedCornerShape(5.dp))
-                    .background(Color(0xCC050A16))
+                    .background(Color.Black.copy(alpha = .80f))
                     .padding(horizontal = 6.dp, vertical = 2.5.dp),
             )
             Box(
@@ -1078,7 +869,7 @@ private fun MultimodalWorkspaceBody(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(3.dp)
-                    .background(Color(0x88050A16)),
+                    .background(Color.Black.copy(alpha = .54f)),
             ) {
                 Box(
                     modifier = Modifier
@@ -1093,14 +884,11 @@ private fun MultimodalWorkspaceBody(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF0E162B))
-                .border(1.dp, colors.hairline, RoundedCornerShape(10.dp))
-                .padding(horizontal = 10.dp, vertical = 9.dp),
+                .padding(vertical = 9.dp),
         ) {
             Text(
                 visionCase.reportTitle,
-                fontSize = 9.5.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.excellent,
             )
@@ -1113,8 +901,8 @@ private fun MultimodalWorkspaceBody(
                 } else {
                     "原图已送达推理节点，正在执行目标检测与多模态深度诊断…"
                 },
-                fontSize = 10.sp,
-                lineHeight = 15.5.sp,
+                fontSize = 14.sp,
+                lineHeight = 21.sp,
                 color = if (shown.isNotEmpty()) colors.ink else colors.muted,
             )
         }
@@ -1131,16 +919,13 @@ private fun FooterStatusStrip(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(11.dp))
-            .background(Color(0x77101629))
-            .border(1.dp, colors.hairline, RoundedCornerShape(11.dp))
-            .padding(horizontal = 11.dp, vertical = 7.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             "节点 $nodeLabel · ${telemetry.rat ?: if (radioEvidenceLimited) "网络基线" else "实时链路"}",
-            fontSize = 8.5.sp,
+            fontSize = 11.sp,
             color = colors.muted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1148,8 +933,8 @@ private fun FooterStatusStrip(
         )
         Text(
             telemetry.rsrp?.let { "RSRP $it dBm" } ?: "R-16 只读遥测",
-            fontSize = 8.5.sp,
-            fontFamily = FontFamily.Monospace,
+            fontSize = 11.sp,
+            style = com.aneb.probe.ui.theme.AnebType.Caption,
             color = colors.faint,
         )
     }
@@ -1197,23 +982,6 @@ private fun revealedCountFloat(telemetry: LiveTelemetry, maxLen: Int, charsPerEv
     }
     if (events <= 0) return 0
     return (events * charsPerEvent).roundToInt().coerceIn(1, maxLen)
-}
-
-@Composable
-private fun LivePulseDot(color: Color) {
-    val reducedMotion = LocalReducedMotion.current
-    val alpha = if (reducedMotion) {
-        1f
-    } else {
-        val transition = rememberInfiniteTransition(label = "testing-live-dot")
-        transition.animateFloat(
-            initialValue = 0.35f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(650, easing = LinearEasing), RepeatMode.Reverse),
-            label = "testing-live-alpha",
-        ).value
-    }
-    Box(Modifier.size(6.dp).clip(CircleShape).background(color.copy(alpha = alpha)))
 }
 
 /** run 进度派生；只解析既有日志合同，不改测量语义。 */

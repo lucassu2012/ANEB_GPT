@@ -38,10 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aneb.probe.data.PrototypeSavedCampaignReference
 import com.aneb.probe.prototype.PrototypeNodeState
-import com.aneb.probe.ui.components.AnebGradientCard
+import com.aneb.probe.ui.components.AnebDetailSection
 import com.aneb.probe.ui.components.AnebPageIntro
 import com.aneb.probe.ui.components.AnebTopBar
-import com.aneb.probe.ui.theme.AnebPalette
 import com.aneb.probe.ui.theme.AnebTheme
 import kotlinx.coroutines.CancellationException
 
@@ -99,30 +98,30 @@ fun PrototypeModeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AnebPalette.Dark.DeepBackground)
+            .background(AnebTheme.colors.background)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 16.dp),
     ) {
         AnebTopBar(showBack = true, onBack = onBack)
         AnebPageIntro(
-            eyebrow = "Prototype 0.1",
             title = "应用层合成流对比",
-            subtitle = "同一轮测试对比基线 Baseline、慢速 Slow、不稳定 Unstable 三种条件。",
+            subtitle = "工程原型 0.1 · 同一轮测试对比基线 Baseline、慢速 Slow、不稳定 Unstable 三种条件。",
         )
         Spacer(Modifier.height(18.dp))
-        AnebGradientCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        AnebDetailSection(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("这项测试测什么？", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
                 Text(
                     "测量手机到所选节点的应用层合成流表现，不是真实 AI 应用或模型推理测试。Quick 每种条件测 1 次（共 3 次），Acceptance 每种条件测 3 次（共 9 次）。不代表 AQS、无线时延、IP 丢包、运营商评级或 SLA。",
-                    fontSize = 11.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
                     color = colors.muted,
                 )
             }
         }
         Spacer(Modifier.height(14.dp))
         OutlinedButton(
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
             onClick = { showSavedCampaigns = true },
             enabled = canOpenSavedCampaigns,
             modifier = Modifier.fillMaxWidth(),
@@ -131,12 +130,12 @@ fun PrototypeModeScreen(
         }
         Text(
             "打开本地结果，可导出备份或重试发布证据；不会开始新测试。",
-            fontSize = 11.sp,
-            lineHeight = 17.sp,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
             color = colors.muted,
         )
         Spacer(Modifier.height(14.dp))
-        Text("节点", fontSize = 9.sp, letterSpacing = 1.2.sp, color = colors.faint)
+        Text("节点", fontSize = 12.sp, letterSpacing = 0.sp, color = colors.faint)
         Spacer(Modifier.height(7.dp))
         OutlinedTextField(
             value = nodeUrl,
@@ -158,6 +157,7 @@ fun PrototypeModeScreen(
         )
         Spacer(Modifier.height(10.dp))
         OutlinedButton(
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
             onClick = onCheckNode,
             enabled = nodeUrl.isNotBlank() && !checkingNode && !quickRunning,
             modifier = Modifier.fillMaxWidth(),
@@ -185,27 +185,28 @@ fun PrototypeModeScreen(
             Spacer(Modifier.height(12.dp))
         }
         Button(
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
             onClick = {
                 launchState = launchState.select(PrototypeCampaignLaunchMode.QUICK)
             },
             enabled = quickAvailable && nodeState?.canStartQuick == true && !quickRunning && !checkingNode,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.brand, contentColor = Color(0xFF03131A)),
-            modifier = Modifier.fillMaxWidth().height(50.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.brand, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
         ) {
             Text(if (quickRunning) "测试正在运行" else "确认 Quick 快速测试 · 共 3 次", fontWeight = FontWeight.Bold)
         }
         if (showQuickCancel) {
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(
+            com.aneb.probe.ui.ClassicStopAction(
+                text = if (quickCancelEnabled) "取消本轮测试" else "正在取消…",
                 onClick = onCancelQuick,
                 enabled = quickCancelEnabled,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (quickCancelEnabled) "取消本轮测试" else "正在取消…")
-            }
+            )
         }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
             onClick = {
                 launchState = launchState.select(PrototypeCampaignLaunchMode.ACCEPTANCE)
             },
@@ -263,7 +264,7 @@ private fun SavedPrototypeCampaignsDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF121728),
+        containerColor = colors.surface,
         title = { Text("已保存的测试", color = colors.ink) },
         text = {
             when {
@@ -279,12 +280,13 @@ private fun SavedPrototypeCampaignsDialog(
                 ) {
                     items(campaigns.orEmpty(), key = { it.campaignId }) { campaign ->
                         OutlinedButton(
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
                             onClick = { onSelect(campaign.campaignId) },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(campaign.campaignId, fontSize = 12.sp, color = colors.ink)
-                                Text("原节点：${campaign.nodeBaseUrl}", fontSize = 11.sp, color = colors.muted)
+                                Text("原节点：${campaign.nodeBaseUrl}", fontSize = 12.sp, color = colors.muted)
                             }
                         }
                     }
@@ -300,9 +302,9 @@ private fun PrototypeLiveExecutionCard(
     live: PrototypeCampaignLiveExecutionPresentation,
 ) {
     val colors = AnebTheme.colors
-    AnebGradientCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("实时进度", fontSize = 9.sp, letterSpacing = 1.2.sp, color = colors.faint)
+    AnebDetailSection(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("实时进度", fontSize = 12.sp, letterSpacing = 0.sp, color = colors.faint)
             Text(
                 live.currentRunLabel,
                 fontSize = 14.sp,
@@ -316,8 +318,8 @@ private fun PrototypeLiveExecutionCard(
             if (live.stallDetected) {
                 Text(
                     "检测到停顿 Stall · 当前为临时值，以保存后的结果为准",
-                    fontSize = 11.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.poor,
                 )
@@ -330,8 +332,8 @@ private fun PrototypeLiveExecutionCard(
 private fun LiveExecutionDetail(label: String, value: String) {
     val colors = AnebTheme.colors
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, fontSize = 10.sp, color = colors.faint)
-        Text(value, fontSize = 10.sp, color = colors.ink)
+        Text(label, fontSize = 12.sp, color = colors.faint)
+        Text(value, fontSize = 12.sp, color = colors.ink)
     }
 }
 
@@ -344,7 +346,7 @@ private fun PrototypeCampaignLaunchConfirmationDialog(
     val colors = AnebTheme.colors
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF121728),
+        containerColor = colors.surface,
         title = {
             Text(
                 "确认 ${confirmation.modeLabel} 测试",
@@ -357,33 +359,34 @@ private fun PrototypeCampaignLaunchConfirmationDialog(
                 ConfirmationDetail("模式", confirmation.modeLabel)
                 ConfirmationDetail("次数", confirmation.runCount.toString())
                 ConfirmationDetail("预计耗时", confirmation.estimatedDuration)
-                Text("固定顺序（B 基线 / S 慢速 / U 不稳定）", fontSize = 9.sp, letterSpacing = 1.2.sp, color = colors.faint)
+                Text("固定顺序（B 基线 / S 慢速 / U 不稳定）", fontSize = 12.sp, letterSpacing = 0.sp, color = colors.faint)
                 Text(
                     confirmation.runOrder,
-                    fontSize = 11.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
                     color = colors.ink,
                 )
                 Text(
                     confirmation.evidenceNotice,
-                    fontSize = 11.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
                     color = colors.muted,
                 )
                 Text(
                     confirmation.claimBoundary,
-                    fontSize = 11.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
                     color = colors.muted,
                 )
             }
         },
         confirmButton = {
             Button(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.brand,
-                    contentColor = Color(0xFF03131A),
+                    contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary,
                 ),
             ) {
                 Text("开始测试", fontWeight = FontWeight.Bold)
@@ -401,8 +404,8 @@ private fun PrototypeCampaignLaunchConfirmationDialog(
 private fun ConfirmationDetail(label: String, value: String) {
     val colors = AnebTheme.colors
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, fontSize = 10.sp, color = colors.faint)
-        Text(value, fontSize = 10.sp, color = colors.ink)
+        Text(label, fontSize = 12.sp, color = colors.faint)
+        Text(value, fontSize = 12.sp, color = colors.ink)
     }
 }
 
@@ -410,11 +413,11 @@ private fun ConfirmationDetail(label: String, value: String) {
 private fun CompatibleNodeCard(state: PrototypeNodeState.Compatible) {
     val capability = state.capability
     val colors = AnebTheme.colors
-    AnebGradientCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    AnebDetailSection(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("兼容", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.good)
-                Text(capability.serverVersion, fontSize = 10.sp, color = colors.muted)
+                Text(capability.serverVersion, fontSize = 12.sp, color = colors.muted)
             }
             DetailLine("负载", capability.workloadVersion)
             DetailLine("配置", capability.profileManifestSha256.take(12) + "…")
@@ -431,14 +434,12 @@ private fun StatusCard(title: String, detail: String, accent: Color) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Color(0xA3121728), RoundedCornerShape(16.dp))
-            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-            .padding(14.dp),
+            .padding(vertical = 14.dp),
     ) {
         Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accent)
         if (detail.isNotBlank()) {
             Spacer(Modifier.height(5.dp))
-            Text(detail, fontSize = 11.sp, lineHeight = 17.sp, color = colors.muted)
+            Text(detail, fontSize = 12.sp, lineHeight = 18.sp, color = colors.muted)
         }
     }
 }
@@ -447,7 +448,7 @@ private fun StatusCard(title: String, detail: String, accent: Color) {
 private fun DetailLine(label: String, value: String) {
     val colors = AnebTheme.colors
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, fontSize = 10.sp, color = colors.faint)
-        Text(value, fontSize = 10.sp, color = colors.ink)
+        Text(label, fontSize = 12.sp, color = colors.faint)
+        Text(value, fontSize = 12.sp, color = colors.ink)
     }
 }

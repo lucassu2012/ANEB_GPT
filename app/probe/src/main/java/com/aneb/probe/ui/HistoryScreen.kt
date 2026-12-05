@@ -1,5 +1,8 @@
 package com.aneb.probe.ui
 
+import com.aneb.probe.ui.components.ClassicMark
+import com.aneb.probe.ui.components.ClassicNavIcon
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -76,6 +79,7 @@ fun HistoryScreen(
     onExportComparisonMarkdown: (PairedComparisonFormat.PairedComparisonResult.Compatible) -> Unit = {},
     onShareComparisonImage: (PairedComparisonFormat.PairedComparisonResult.Compatible) -> Unit = {},
     onClearComparisonStatus: () -> Unit = {},
+    onOpenDouyinHistory: (() -> Unit)? = null,
 ) {
     val colors = AnebTheme.colors
     val ordered = remember(runs, basicRuns, voiceResults) {
@@ -127,7 +131,7 @@ fun HistoryScreen(
     Column(Modifier.fillMaxSize().background(colors.background).padding(horizontal = 16.dp)) {
         AnebTopBar(showBack = showBack, onBack = onBack, showMenu = false)
         AnebPageIntro(
-            eyebrow = "RESULTS",
+
             title = "测试历史",
             subtitle = if (ordered.isEmpty()) {
                 "完成首次测试后，这里会显示真实体验趋势。"
@@ -139,6 +143,11 @@ fun HistoryScreen(
 
         TrendCard(avg = avg, best = best, worst = worst, trend = trend)
 
+        if (onOpenDouyinHistory != null) {
+            androidx.compose.material3.TextButton(onClick = onOpenDouyinHistory) {
+                Text("抖音 · 上滑切片观察记录", color = colors.brand)
+            }
+        }
         if (onOpenResearch != null) {
             androidx.compose.material3.TextButton(onClick = onOpenResearch) {
                 Text("App 研究记录 · 人工来源", color = colors.brand)
@@ -155,7 +164,7 @@ fun HistoryScreen(
         }
 
         AnebSectionTitle(
-            text = "全部记录",
+            text = "网络测量记录",
             action = "生成报告",
             onAction = onGenerateReport,
             modifier = Modifier.padding(top = 14.dp, start = 4.dp, end = 4.dp, bottom = 7.dp),
@@ -165,7 +174,7 @@ fun HistoryScreen(
             AnebGradientCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("暂无测试记录", fontSize = 13.sp, color = colors.ink)
-                    Text("从“测试”页开始一次真实测量", fontSize = 10.sp, color = colors.muted, modifier = Modifier.padding(top = 5.dp))
+                    Text("从“测试”页开始一次真实测量", fontSize = 11.sp, color = colors.muted, modifier = Modifier.padding(top = 5.dp))
                 }
             }
         } else {
@@ -376,7 +385,7 @@ private fun PairedComparisonMismatchCard(
             )
             Text(
                 result.reason,
-                fontSize = 10.5.sp,
+                fontSize = 11.sp,
                 color = colors.muted,
                 modifier = Modifier.padding(top = 4.dp),
             )
@@ -406,7 +415,7 @@ private fun PairedComparisonCard(
                     color = colors.brand,
                     modifier = Modifier.weight(1f),
                 )
-                CompareActionPill(label = "⇄ 对调", active = false, onClick = onSwap)
+                CompareActionPill(label = "对调", active = false, onClick = onSwap)
                 Spacer(Modifier.width(6.dp))
                 CompareActionPill(label = "清除", active = false, onClick = onClear)
             }
@@ -446,10 +455,10 @@ private fun PairedComparisonCard(
                     .padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("指标", fontSize = 9.5.sp, color = colors.faint, modifier = Modifier.weight(1.2f))
-                Text("A", fontSize = 9.5.sp, color = colors.faint, textAlign = TextAlign.End, modifier = Modifier.weight(0.9f))
-                Text("B", fontSize = 9.5.sp, color = colors.faint, textAlign = TextAlign.End, modifier = Modifier.weight(0.9f))
-                Text("Δ(B-A)", fontSize = 9.5.sp, color = colors.faint, textAlign = TextAlign.End, modifier = Modifier.weight(1.25f))
+                Text("指标", fontSize = 11.sp, color = colors.faint, modifier = Modifier.weight(1.2f))
+                Text("A", fontSize = 11.sp, color = colors.faint, textAlign = TextAlign.End, modifier = Modifier.weight(0.9f))
+                Text("B", fontSize = 11.sp, color = colors.faint, textAlign = TextAlign.End, modifier = Modifier.weight(0.9f))
+                Text("Δ(B-A)", fontSize = 11.sp, color = colors.faint, textAlign = TextAlign.End, modifier = Modifier.weight(1.25f))
             }
 
             result.rows.forEach { row ->
@@ -466,7 +475,7 @@ private fun PairedComparisonCard(
                 ) {
                     Text(
                         row.label,
-                        fontSize = 10.5.sp,
+                        fontSize = 11.sp,
                         color = colors.ink,
                         maxLines = 1,
                         modifier = Modifier.weight(1.2f),
@@ -474,7 +483,7 @@ private fun PairedComparisonCard(
                     Text(
                         row.formattedA,
                         style = AnebType.StatValue,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         color = colors.muted,
                         textAlign = TextAlign.End,
                         maxLines = 1,
@@ -483,7 +492,7 @@ private fun PairedComparisonCard(
                     Text(
                         row.formattedB,
                         style = AnebType.StatValue,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         color = colors.muted,
                         textAlign = TextAlign.End,
                         maxLines = 1,
@@ -492,7 +501,7 @@ private fun PairedComparisonCard(
                     Text(
                         row.formattedDelta,
                         style = AnebType.StatValue,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = deltaColor,
                         textAlign = TextAlign.End,
@@ -505,7 +514,7 @@ private fun PairedComparisonCard(
             result.disclaimers.forEach { note ->
                 Text(
                     note,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     color = colors.faint,
                     lineHeight = 13.sp,
                     modifier = Modifier.padding(top = 4.dp),
@@ -515,8 +524,8 @@ private fun PairedComparisonCard(
             if (exportStatus != null) {
                 Text(
                     exportStatus,
-                    fontSize = 9.5.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    style = com.aneb.probe.ui.theme.AnebType.Caption,
                     color = colors.brand2,
                     modifier = Modifier.padding(top = 8.dp),
                 )
@@ -568,14 +577,14 @@ private fun ComparisonSideSummaryPill(
         )
         Text(
             summary.nodeLabel,
-            fontSize = 9.5.sp,
+            fontSize = 11.sp,
             color = colors.ink,
             maxLines = 1,
             modifier = Modifier.padding(top = 2.dp),
         )
         Text(
             "$timeText · ${summary.statusLabel}",
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             color = colors.muted,
             maxLines = 1,
             modifier = Modifier.padding(top = 2.dp),
@@ -631,7 +640,7 @@ private fun TrendCard(avg: Int?, best: Int?, worst: Int?, trend: List<Float>) {
                 listOf("最佳" to best, "平均" to avg, "最低" to worst).forEachIndexed { index, item ->
                     if (index > 0) Box(Modifier.width(1.dp).height(42.dp).background(colors.hairline))
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(item.first, fontSize = 10.sp, color = colors.muted)
+                        Text(item.first, fontSize = 11.sp, color = colors.muted)
                         Text(
                             item.second?.toString() ?: "—",
                             style = AnebType.StatValue,
@@ -666,7 +675,7 @@ private fun HistoryRecord(
             .fillMaxWidth()
             .height(61.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xB811162C))
+            .background(colors.surface)
             .border(borderWidth, borderColor, RoundedCornerShape(14.dp))
             .pressable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -689,7 +698,7 @@ private fun HistoryRecord(
             )
             Text(
                 "${fmt.format(Date(run.startedAtEpochMs))} · ${grade?.labelFriendly ?: "未完成"}${if (run.aqsLowConfidence == true) " · 低置信" else ""}",
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 color = colors.muted,
                 modifier = Modifier.padding(top = 3.dp),
                 maxLines = 1,
@@ -720,7 +729,7 @@ private fun BasicHistoryRecord(
             .fillMaxWidth()
             .height(61.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xB811162C))
+            .background(colors.surface)
             .border(borderWidth, borderColor, RoundedCornerShape(14.dp))
             .pressable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -730,7 +739,7 @@ private fun BasicHistoryRecord(
             Modifier.size(41.dp).clip(CircleShape).border(1.dp, accent.copy(alpha = 0.48f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text("↕", style = AnebType.StatValue, fontSize = 16.sp, color = accent)
+            ClassicNavIcon(ClassicMark.Config, accent, 19.dp)
         }
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
@@ -745,7 +754,7 @@ private fun BasicHistoryRecord(
             val up = result.uploadMbps?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "—"
             Text(
                 "${fmt.format(Date(result.startedAtEpochMs))} · ↓$down ↑$up Mbps",
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 color = colors.muted,
                 modifier = Modifier.padding(top = 3.dp),
                 maxLines = 1,
@@ -774,7 +783,7 @@ private fun VoiceHistoryRecord(
             .fillMaxWidth()
             .height(61.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xB811162C))
+            .background(colors.surface)
             .border(borderWidth, borderColor, RoundedCornerShape(14.dp))
             .then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
             .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -798,7 +807,7 @@ private fun VoiceHistoryRecord(
             )
             Text(
                 "${fmt.format(Date(result.tsEpochMs))} · 口到耳 ${VoiceFormat.msOrDash(mouthEar, decimals = 0)} ms$m7Suffix",
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 color = colors.muted,
                 modifier = Modifier.padding(top = 3.dp),
                 maxLines = 1,
@@ -838,7 +847,7 @@ private fun HistoryRowTrailing(
             )
         }
         showChevron -> {
-            Text("›", fontSize = 18.sp, color = colors.faint)
+            ClassicNavIcon(ClassicMark.Next, colors.faint, 16.dp)
         }
     }
 }

@@ -45,13 +45,13 @@ internal fun ResearchAppProfilesPane(
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Column(Modifier.fillMaxWidth()) {
-                    AnebPageIntro("R1 · MANUAL", ResearchReaderCopy.title, subtitle = ResearchReaderCopy.introduction)
+                    Text(ResearchReaderCopy.introduction, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("App 研究索引", style = MaterialTheme.typography.titleLarge)
                     Text("按输入声明整理，未核验实际 App/来源；不同批次不自动可比。人工结论卡是原文候选，不是自动汇总或网络归因。")
                     Text("来源类型（按批次原声明）", style = MaterialTheme.typography.labelLarge)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(ResearchSourceKindSelection.values().toList()) { option ->
-                            FilterChip(
+                            ResearchFilter(
                                 selected = scope.sourceKind == option,
                                 onClick = { onScopeChange(scope.copy(sourceKind = option)) },
                                 enabled = !busy,
@@ -62,7 +62,7 @@ internal fun ResearchAppProfilesPane(
                     Text("原始 condition（完整字面匹配）", style = MaterialTheme.typography.labelLarge)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
-                            FilterChip(
+                            ResearchFilter(
                                 selected = scope.condition == ResearchConditionFilter.All,
                                 onClick = { onScopeChange(scope.copy(condition = ResearchConditionFilter.All)) },
                                 enabled = !busy,
@@ -70,7 +70,7 @@ internal fun ResearchAppProfilesPane(
                             )
                         }
                         item {
-                            FilterChip(
+                            ResearchFilter(
                                 selected = scope.condition == ResearchConditionFilter.MissingOrUnrecognized,
                                 onClick = { onScopeChange(scope.copy(condition = ResearchConditionFilter.MissingOrUnrecognized)) },
                                 enabled = !busy,
@@ -78,7 +78,7 @@ internal fun ResearchAppProfilesPane(
                             )
                         }
                         items(conditionValues) { value ->
-                            FilterChip(
+                            ResearchFilter(
                                 selected = scope.condition == ResearchConditionFilter.Literal(value),
                                 onClick = { onScopeChange(scope.copy(condition = ResearchConditionFilter.Literal(value))) },
                                 enabled = !busy,
@@ -91,7 +91,7 @@ internal fun ResearchAppProfilesPane(
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(profiles) { profile ->
-                            FilterChip(selected = current?.appName == profile.appName, onClick = { onSelect(profile) }, enabled = !busy, label = { Text(profile.label) })
+                            ResearchFilter(selected = current?.appName == profile.appName, onClick = { onSelect(profile) }, enabled = !busy, label = { Text(profile.label) })
                         }
                     }
                 }
@@ -103,7 +103,7 @@ internal fun ResearchAppProfilesPane(
                 Text("当前 App 与来源 / condition 筛选没有匹配记录；不会自动切换 App，可清除筛选或手动选择其他 App。")
             }
             items(current?.batches.orEmpty(), key = { it.sourceId }) { batch ->
-                Card(Modifier.fillMaxWidth()) {
+                ResearchSection(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(batch.filter.label, style = MaterialTheme.typography.titleMedium)
                         batch.summaryLines.forEach { Text(it) }
@@ -143,7 +143,7 @@ internal fun ResearchAppProfilesPane(
                 }
             }
             items(entries.filter { it.document?.isVideo == true }, key = { "video-${it.id}" }) { entry ->
-                Card(Modifier.fillMaxWidth()) {
+                ResearchSection(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text("视频研究 · 独立入口", style = MaterialTheme.typography.titleMedium)
                         entry.document?.batchSummaryLines?.forEach { Text(it) }
@@ -152,7 +152,7 @@ internal fun ResearchAppProfilesPane(
                 }
             }
             items(entries.filter { it.document == null }, key = { "error-${it.id}" }) { entry ->
-                Card(Modifier.fillMaxWidth()) {
+                ResearchSection(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text("无法索引的本地记录 · 原文件保留", style = MaterialTheme.typography.titleMedium)
                         Text("源标识：${entry.id}", style = MaterialTheme.typography.bodySmall)

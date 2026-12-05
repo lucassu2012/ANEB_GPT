@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,10 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aneb.probe.ui.components.AnebGradientCard
+import com.aneb.probe.ui.components.AnebDetailSection
 import com.aneb.probe.ui.components.AnebPageIntro
 import com.aneb.probe.ui.components.AnebTopBar
-import com.aneb.probe.ui.theme.AnebPalette
 import com.aneb.probe.ui.theme.AnebTheme
 
 internal enum class PrototypeCampaignResultActionState {
@@ -90,9 +90,9 @@ internal fun PrototypeCampaignResultScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AnebPalette.Dark.DeepBackground)
+            .background(AnebTheme.colors.background)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 16.dp),
     ) {
         AnebTopBar(showBack = true, onBack = onBack)
         when (loadState) {
@@ -121,15 +121,15 @@ internal fun PrototypeCampaignResultScreen(
 @Composable
 private fun ResultState(title: String, detail: String) {
     val colors = AnebTheme.colors
-    AnebPageIntro(eyebrow = "Prototype 0.1", title = title, subtitle = detail)
+    AnebPageIntro(title = title, subtitle = "工程原型 0.1 · $detail")
     Spacer(Modifier.height(18.dp))
-    AnebGradientCard(Modifier.fillMaxWidth()) {
+    AnebDetailSection(Modifier.fillMaxWidth()) {
         Text(
             detail,
             color = colors.muted,
             fontSize = 12.sp,
             lineHeight = 18.sp,
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(vertical = 14.dp),
         )
     }
 }
@@ -146,13 +146,12 @@ private fun ReadyResult(
 ) {
     val colors = AnebTheme.colors
     AnebPageIntro(
-        eyebrow = "Prototype 0.1",
         title = "测试结果",
-        subtitle = "${presentation.status} · ${presentation.campaignMode}",
+        subtitle = "工程原型 0.1 · ${presentation.status} · ${presentation.campaignMode}",
     )
     publicationWarning?.let {
         Spacer(Modifier.height(12.dp))
-        AnebGradientCard(Modifier.fillMaxWidth()) {
+        AnebDetailSection(Modifier.fillMaxWidth()) {
             Text(
                 "P018 · 证据发布失败，本地测试结果仍已保存" +
                     "，可导出备份。",
@@ -160,17 +159,17 @@ private fun ReadyResult(
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(vertical = 14.dp),
             )
         }
     }
     Spacer(Modifier.height(18.dp))
-    AnebGradientCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+    AnebDetailSection(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Text(
                 presentation.evidenceBadge,
                 color = colors.brand,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
@@ -189,12 +188,12 @@ private fun ReadyResult(
     }
     presentation.blockingError?.let { error ->
         Spacer(Modifier.height(12.dp))
-        AnebGradientCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        AnebDetailSection(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(
                     error.code,
                     color = colors.brand,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
@@ -203,37 +202,37 @@ private fun ReadyResult(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )
-                Text(error.cause, color = colors.ink, fontSize = 11.sp, lineHeight = 17.sp)
-                Text(error.detail, color = colors.muted, fontSize = 10.sp, lineHeight = 15.sp)
+                Text(error.cause, color = colors.ink, fontSize = 12.sp, lineHeight = 18.sp)
+                Text(error.detail, color = colors.muted, fontSize = 12.sp, lineHeight = 18.sp)
                 Text(
                     error.action,
                     color = colors.brand,
-                    fontSize = 11.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
         }
     }
     Spacer(Modifier.height(12.dp))
-    AnebGradientCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    AnebDetailSection(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 presentation.confidenceExplanation,
                 color = colors.ink,
-                fontSize = 11.sp,
-                lineHeight = 17.sp,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
             )
             Text(
                 presentation.disclosure,
                 color = colors.muted,
-                fontSize = 11.sp,
-                lineHeight = 17.sp,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
             )
         }
     }
     Spacer(Modifier.height(18.dp))
-    Text("各条件结果", color = colors.faint, fontSize = 9.sp, letterSpacing = 1.2.sp)
+    Text("各条件结果", color = colors.faint, fontSize = 12.sp, letterSpacing = 0.sp)
     Spacer(Modifier.height(8.dp))
     presentation.conditions.forEach { condition ->
         ConditionCard(condition, presentation.rpiLabel)
@@ -244,8 +243,8 @@ private fun ReadyResult(
         Text(
             message,
             color = colors.muted,
-            fontSize = 11.sp,
-            lineHeight = 17.sp,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
         )
         Spacer(Modifier.height(10.dp))
     }
@@ -254,37 +253,41 @@ private fun ReadyResult(
             "重试仅发布已保存证据，不会重新测量。" +
             "导出和分享仅提供未验证的五文件设备备份，不是节点的正式报告。",
         color = colors.muted,
-        fontSize = 11.sp,
-        lineHeight = 17.sp,
+        fontSize = 12.sp,
+        lineHeight = 18.sp,
     )
     Spacer(Modifier.height(10.dp))
     Button(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
         onClick = onRetryPublication,
         enabled = actionPresentation.actionsEnabled,
-        modifier = Modifier.fillMaxWidth().height(48.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
         Text("重试发布证据", fontWeight = FontWeight.Bold)
     }
     Spacer(Modifier.height(8.dp))
     Button(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
         onClick = onExport,
         enabled = actionPresentation.actionsEnabled,
-        modifier = Modifier.fillMaxWidth().height(48.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
         Text("导出 ZIP", fontWeight = FontWeight.Bold)
     }
     Spacer(Modifier.height(8.dp))
     OutlinedButton(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
         onClick = onShare,
         enabled = actionPresentation.actionsEnabled,
-        modifier = Modifier.fillMaxWidth().height(48.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
         Text("分享 ZIP", fontWeight = FontWeight.SemiBold)
     }
     Spacer(Modifier.height(8.dp))
     OutlinedButton(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
         onClick = onBack,
-        modifier = Modifier.fillMaxWidth().height(48.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
         Text("返回", fontWeight = FontWeight.SemiBold)
     }
@@ -295,7 +298,7 @@ private fun Count(label: String, value: String) {
     val colors = AnebTheme.colors
     Column {
         Text(value, color = colors.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text(label, color = colors.faint, fontSize = 9.sp)
+        Text(label, color = colors.faint, fontSize = 12.sp)
     }
 }
 
@@ -305,11 +308,11 @@ private fun ConditionCard(
     rpiLabel: String,
 ) {
     val colors = AnebTheme.colors
-    AnebGradientCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    AnebDetailSection(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(condition.title, color = colors.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text("证据完整度 Confidence · ${condition.confidence}", color = colors.muted, fontSize = 10.sp)
+                Text("证据完整度 Confidence · ${condition.confidence}", color = colors.muted, fontSize = 12.sp)
             }
             MetricRow("首事件等待 TTFT", condition.ttft)
             MetricRow("完成耗时 Completion", condition.completion)
@@ -318,16 +321,16 @@ private fun ConditionCard(
             MetricRow("停顿时长 Stall", condition.stallDuration)
             MetricRow("成功率 Success rate", condition.successRate)
             Spacer(Modifier.height(2.dp))
-            Text(rpiLabel, color = colors.faint, fontSize = 9.sp, lineHeight = 13.sp)
+            Text(rpiLabel, color = colors.faint, fontSize = 12.sp, lineHeight = 18.sp)
             Text(condition.rpi, color = colors.brand, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             condition.metricNullReason?.let { reason ->
-                Text("指标缺失原因 · $reason", color = colors.muted, fontSize = 10.sp)
+                Text("指标缺失原因 · $reason", color = colors.muted, fontSize = 12.sp)
             }
             if (condition.rpiNullReasons.isNotEmpty()) {
                 Text(
                     "RPI 缺失原因 · ${condition.rpiNullReasons.joinToString(", ")}",
                     color = colors.muted,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                 )
             }
         }
@@ -338,7 +341,7 @@ private fun ConditionCard(
 private fun MetricRow(label: String, value: String) {
     val colors = AnebTheme.colors
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, modifier = Modifier.weight(1f), color = colors.faint, fontSize = 11.sp)
-        Text(value, color = colors.ink, fontSize = 11.sp)
+        Text(label, modifier = Modifier.weight(1f), color = colors.faint, fontSize = 12.sp)
+        Text(value, color = colors.ink, fontSize = 12.sp)
     }
 }

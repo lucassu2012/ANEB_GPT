@@ -5,6 +5,9 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +31,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.After
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -140,7 +148,7 @@ class HistoryPairedComparisonUiTest {
         var exportedMd: PairedComparisonResult.Compatible? = null
         var sharedImage: PairedComparisonResult.Compatible? = null
 
-        val composeView = ComposeView(activity).apply {
+        val composeView = frameView(activity) { controller.destroy() }.apply {
             setContent {
                 CompositionLocalProvider(LocalReducedMotion provides true) {
                     AnebTheme {
@@ -191,7 +199,7 @@ class HistoryPairedComparisonUiTest {
         assertNotNull(sharedImage)
 
         // Swap flips A and B sides
-        assertTrue(clickNodeWithText(composeView, "⇄ 对调"))
+        assertTrue(clickNodeWithText(composeView, "对调"))
         idleMain()
         val swappedTexts = collectTexts(composeView)
         assertTrue(swappedTexts.any { it.contains("A · 5G NR") })
@@ -224,7 +232,7 @@ class HistoryPairedComparisonUiTest {
             transferErrors = "",
         )
 
-        val composeView = ComposeView(activity).apply {
+        val composeView = frameView(activity) { controller.destroy() }.apply {
             setContent {
                 CompositionLocalProvider(LocalReducedMotion provides true) {
                     AnebTheme {
@@ -303,7 +311,7 @@ class HistoryPairedComparisonUiTest {
         }
         val radios = mapOf("run-01" to listOf(makeNrSample("run-01")))
 
-        val composeView = ComposeView(activity).apply {
+        val composeView = frameView(activity) { controller.destroy() }.apply {
             setContent {
                 CompositionLocalProvider(LocalReducedMotion provides true) {
                     AnebTheme {
@@ -375,7 +383,7 @@ class HistoryPairedComparisonUiTest {
         idleMain()
         assertTrue(collectTexts(composeView).any { it.contains("COMPARE_EXPORT") })
 
-        assertTrue(clickNodeWithText(composeView, "⇄ 对调"))
+        assertTrue(clickNodeWithText(composeView, "对调"))
         idleMain()
         assertFalse(
             "Stale comparisonExportStatus must be cleared when swapping A/B: ${collectTexts(composeView)}",
@@ -390,9 +398,33 @@ class HistoryPairedComparisonUiTest {
         return scrollable.config.getOrNull(SemanticsActions.ScrollBy)?.action?.invoke(0f, deltaY) == true
     }
 
-    private fun idleMain() {
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+    private var nextFrame: () -> Unit = {}
+    private var cleanup: () -> Unit = {}
+    private fun frameView(activity: ComponentActivity, destroy: () -> Unit): ComposeView {
+        val clock = BroadcastFrameClock()
+        val context = Dispatchers.Unconfined + clock
+        val recomposer = Recomposer(context)
+        val runner = CoroutineScope(context).launch(start = CoroutineStart.UNDISPATCHED) { recomposer.runRecomposeAndApplyChanges() }
+        val view = ComposeView(activity)
+        view.setParentCompositionContext(recomposer)
+        var ns = 0L
+        nextFrame = {
+            Snapshot.sendApplyNotifications()
+            clock.sendFrame(ns)
+            ns += 16_666_667L
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS)
+            val metrics = view.resources.displayMetrics
+            val width = view.width.takeIf { it > 0 } ?: metrics.widthPixels
+            val height = view.height.takeIf { it > 0 } ?: metrics.heightPixels
+            view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, width, height)
+        }
+        cleanup = { view.disposeComposition(); recomposer.cancel(); runner.cancel(); destroy(); Unit }
+        return view
     }
+    private fun idleMain() = repeat(6) { nextFrame() }
+    @After fun releaseUi() = cleanup()
 
     private fun findViewRootForTest(root: View): ViewRootForTest? {
         if (root is ViewRootForTest) return root

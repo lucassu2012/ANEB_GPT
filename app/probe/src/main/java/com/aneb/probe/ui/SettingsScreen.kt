@@ -1,5 +1,10 @@
 package com.aneb.probe.ui
 
+import androidx.compose.material3.MaterialTheme
+
+import com.aneb.probe.ui.components.ClassicMark
+import com.aneb.probe.ui.components.ClassicNavIcon
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -120,7 +125,7 @@ fun SettingsScreen(
         } else {
             AnebTopBar(showMenu = false)
             AnebPageIntro(
-                eyebrow = "PREFERENCES",
+
                 title = "设置",
                 subtitle = "测试行为、界面和数据偏好。",
                 modifier = Modifier.padding(top = 3.dp, bottom = 3.dp),
@@ -253,8 +258,8 @@ fun SettingsScreen(
                     checked = driveTest,
                     onCheckedChange = { on -> if (on) confirmDrive = true else onDriveTestChange(false) },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = colors.excellent,
+                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                        checkedTrackColor = colors.brand,
                         uncheckedTrackColor = colors.surfaceMuted,
                         uncheckedBorderColor = colors.hairline,
                     ),
@@ -343,7 +348,7 @@ private fun SettingsRootScreen(
     ) {
         com.aneb.probe.ui.components.AnebTopBar()
         com.aneb.probe.ui.components.AnebPageIntro(
-            eyebrow = "PREFERENCES",
+
             title = "设置",
             subtitle = "测试行为、界面和数据偏好。",
             modifier = Modifier.padding(top = 3.dp, bottom = 4.dp),
@@ -355,8 +360,7 @@ private fun SettingsRootScreen(
         )
         SettingsDesignGroup {
             SettingsDesignRow(
-                icon = "⌁",
-                tint = colors.brand,
+                icon = ClassicMark.Meter,
                 title = "测试模式",
                 subtitle = "快测或多遍取证",
             ) {
@@ -370,36 +374,32 @@ private fun SettingsRootScreen(
             }
             HairlineDivider()
             SettingsDesignRow(
-                icon = "◇",
-                tint = colors.brand2,
+                icon = ClassicMark.Document,
                 title = "Profile 与指标合同",
                 subtitle = "业务、动态指标与结论策略",
                 onClick = onOpenProfiles,
-            ) { Text("查看  ›", fontSize = 10.sp, color = colors.muted) }
+            ) { ClassicNavIcon(ClassicMark.Next, colors.faint, 16.dp) }
             HairlineDivider()
             SettingsDesignRow(
-                icon = "◉",
-                tint = colors.brand,
+                icon = ClassicMark.Voice,
                 title = "实时语音测量（Profile 4）",
                 subtitle = "口到耳、M7 静默与受控断连子测",
                 onClick = onOpenVoice,
-            ) { Text("进入  ›", fontSize = 10.sp, color = colors.muted) }
+            ) { ClassicNavIcon(ClassicMark.Next, colors.faint, 16.dp) }
             HairlineDivider()
             SettingsDesignRow(
-                icon = "◎",
-                tint = colors.excellent,
+                icon = ClassicMark.Globe,
                 title = "测试节点",
                 subtitle = ProbeNodeCatalog.labelForUrl(serverUrl),
                 onClick = onOpenServer,
-            ) { Text("自动  ›", fontSize = 10.sp, color = colors.muted) }
+            ) { Text("自动", fontSize = 12.sp, color = colors.muted); ClassicNavIcon(ClassicMark.Next, colors.faint, 16.dp) }
             HairlineDivider()
             SettingsDesignRow(
-                icon = "⌁",
-                tint = colors.fair,
+                icon = ClassicMark.Pulse,
                 title = "包含 REACH 探测",
                 subtitle = "连接层口径，不进入 AQS",
                 onClick = onOpenReachBoard,
-            ) { Text("查看  ›", fontSize = 10.sp, color = colors.muted) }
+            ) { ClassicNavIcon(ClassicMark.Next, colors.faint, 16.dp) }
         }
 
         com.aneb.probe.ui.components.AnebSectionTitle(
@@ -408,8 +408,7 @@ private fun SettingsRootScreen(
         )
         SettingsDesignGroup {
             SettingsDesignRow(
-                icon = "↗",
-                tint = colors.brand2,
+                icon = ClassicMark.Config,
                 title = "传输通道",
                 subtitle = "约束测试所使用的网络",
             ) {
@@ -423,8 +422,7 @@ private fun SettingsRootScreen(
             }
             HairlineDivider()
             SettingsDesignRow(
-                icon = "⌖",
-                tint = colors.excellent,
+                icon = ClassicMark.Pin,
                 title = "GPS 路测",
                 subtitle = "坐标只存本机，不上传",
             ) {
@@ -432,8 +430,8 @@ private fun SettingsRootScreen(
                     checked = driveTest,
                     onCheckedChange = onDriveRequest,
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = colors.brand.copy(alpha = 0.58f),
+                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                        checkedTrackColor = colors.brand,
                         uncheckedTrackColor = colors.surface2,
                         uncheckedBorderColor = colors.hairline,
                     ),
@@ -447,12 +445,11 @@ private fun SettingsRootScreen(
         )
         SettingsDesignGroup {
             SettingsDesignRow(
-                icon = "⌘",
-                tint = colors.brand,
+                icon = ClassicMark.Settings,
                 title = "API 探针",
                 subtitle = "真实 LLM 端到端对照",
                 onClick = onOpenApiProbe,
-            ) { Text("›", fontSize = 18.sp, color = colors.faint) }
+            ) { ClassicNavIcon(ClassicMark.Next, colors.faint, 16.dp) }
         }
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(
@@ -467,14 +464,14 @@ private fun SettingsRootScreen(
         injectActive?.let {
             Text(
                 "调试注入生效：$it（本次 run 不作为取证证据）",
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 color = colors.poor,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
         Text(
             ResultFormat.CLAIM_SCOPE_TEXT,
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             lineHeight = 15.sp,
             color = colors.faint,
             modifier = Modifier.padding(top = 14.dp, bottom = 84.dp),
@@ -489,7 +486,7 @@ private fun SettingsDesignGroup(content: @Composable ColumnScope.() -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(17.dp))
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xD6191F3A), Color(0xDB0B0F21))))
+            .background(colors.surface)
             .border(1.dp, colors.hairline, RoundedCornerShape(17.dp)),
         content = content,
     )
@@ -497,8 +494,7 @@ private fun SettingsDesignGroup(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun SettingsDesignRow(
-    icon: String,
-    tint: Color,
+    icon: ClassicMark,
     title: String,
     subtitle: String,
     onClick: (() -> Unit)? = null,
@@ -513,19 +509,13 @@ private fun SettingsDesignRow(
             .padding(horizontal = 11.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .width(29.dp)
-                .height(29.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(tint.copy(alpha = 0.08f))
-                .border(1.dp, tint.copy(alpha = 0.28f), RoundedCornerShape(9.dp)),
-            contentAlignment = Alignment.Center,
-        ) { Text(icon, fontSize = 12.sp, color = tint) }
+        Box(Modifier.width(29.dp).height(29.dp), contentAlignment = Alignment.Center) {
+            ClassicNavIcon(icon, colors.muted)
+        }
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.ink)
-            Text(subtitle, fontSize = 10.sp, color = colors.muted, modifier = Modifier.padding(top = 2.dp), maxLines = 1)
+            Text(subtitle, fontSize = 11.sp, color = colors.muted, modifier = Modifier.padding(top = 2.dp), maxLines = 1)
         }
         trailing()
     }
@@ -566,8 +556,8 @@ private fun OptionRow(
             Text(subtitle, fontSize = 11.5.sp, color = colors.muted)
         }
         when {
-            selected -> Text("✓", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.brand)
-            showChevron -> Text("›", fontSize = 18.sp, color = colors.faint)
+            selected -> ClassicNavIcon(ClassicMark.Check, colors.brand, 18.dp)
+            showChevron -> ClassicNavIcon(ClassicMark.Next, colors.faint, 16.dp)
         }
     }
 }
@@ -655,7 +645,7 @@ internal fun IosFilledButton(
             label,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (enabled) Color.White else colors.faint,
+            color = if (enabled) androidx.compose.material3.MaterialTheme.colorScheme.onPrimary else colors.faint,
         )
     }
 }
@@ -670,7 +660,7 @@ internal fun IosSoftButton(
     tint: Color? = null,
 ) {
     val colors = AnebTheme.colors
-    val content = tint ?: colors.brand2
+    val content = tint ?: colors.brand
     Box(
         modifier = modifier
             .clip(AnebShapes.button)
@@ -711,16 +701,9 @@ internal fun iosTextFieldColors(): TextFieldColors {
 @Composable
 internal fun BackButton(onBack: () -> Unit) {
     val colors = AnebTheme.colors
-    Text(
-        text = "‹ 返回",
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Medium,
-        color = colors.brand2,
-        modifier = Modifier
-            .clip(AnebShapes.pill)
-            .background(colors.surfaceMuted)
-            .border(1.dp, colors.hairline, AnebShapes.pill)
-            .then(Modifier.pressable(onClick = onBack))
-            .padding(horizontal = 13.dp, vertical = 7.dp),
-    )
+    Row(modifier = Modifier.pressable(onClick = onBack).padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        ClassicNavIcon(ClassicMark.Back, colors.ink, 18.dp)
+        Text("返回", fontSize = 13.sp, color = colors.ink)
+    }
 }

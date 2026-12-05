@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.sp
 import com.aneb.probe.apiprobe.AiReachabilityProbe
 import com.aneb.probe.ui.components.AnebGlyph
 import com.aneb.probe.ui.components.AnebIcon
+import com.aneb.probe.ui.components.AnebPageIntro
+import com.aneb.probe.ui.components.AnebTopBar
 import com.aneb.probe.ui.components.pressable
 import com.aneb.probe.ui.theme.AnebShapes
 import com.aneb.probe.ui.theme.AnebTheme
@@ -78,8 +80,8 @@ fun ReachabilityBoardScreen(
             .padding(horizontal = 20.dp)
             .verticalScroll(rememberScrollState()),
     ) {
-        Spacer(Modifier.height(8.dp))
-        GlassHeader("① AI 全家可达性", onBack)
+        AnebTopBar(showBack = true, onBack = onBack)
+        AnebPageIntro(title = "AI 全家可达性")
 
         // ---- 主操作：免 key 全家探测（running 时禁用 + 转圈）----
         Spacer(Modifier.height(14.dp))
@@ -134,7 +136,7 @@ private fun RunButton(running: Boolean, onRun: () -> Unit, modifier: Modifier = 
                 if (running) "探测中…" else "开始探测（免 key）",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (running) colors.faint else Color.White,
+                color = if (running) colors.faint else androidx.compose.material3.MaterialTheme.colorScheme.onPrimary,
             )
         }
     }
@@ -207,7 +209,7 @@ private fun ReachRow(row: AiReachabilityProbe.Result) {
                 Spacer(Modifier.height(3.dp))
                 Text(tlsLabel, style = AnebType.StatValue, fontSize = 12.sp, color = colors.ink)
                 row.httpCode?.let {
-                    Text("HTTP $it", style = AnebType.StatValue, fontSize = 10.5.sp, color = colors.faint)
+                    Text("HTTP $it", style = AnebType.StatValue, fontSize = 11.sp, color = colors.faint)
                 }
             }
         }
@@ -218,7 +220,7 @@ private fun ReachRow(row: AiReachabilityProbe.Result) {
                 Text(
                     it,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.sp,
                     color = colors.faint,
                 )
             }

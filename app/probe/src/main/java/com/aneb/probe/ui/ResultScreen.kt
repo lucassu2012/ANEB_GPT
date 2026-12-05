@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -119,7 +120,7 @@ fun ResultScreen(
         AnebTopBar(showBack = true, onBack = onBack, showMenu = false)
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             AnebPageIntro(
-                eyebrow = "RESULT",
+
                 title = "测试结果",
                 subtitle = run?.let(NetworkLabel::forRun),
                 modifier = Modifier.weight(1f),
@@ -133,7 +134,7 @@ fun ResultScreen(
         }
 
         if (run == null) {
-            Text("run 不存在", color = colors.invalidNeutral, modifier = Modifier.padding(top = 16.dp))
+            Text("找不到这次测试记录", color = colors.invalidNeutral, modifier = Modifier.padding(top = 16.dp))
             return
         }
 
@@ -218,22 +219,23 @@ private fun ActionButton(
     onClick: () -> Unit,
 ) {
     val colors = AnebTheme.colors
-    val container = if (primary) Color(0xFF071118) else Color.Transparent
-    val fg = if (primary) colors.excellent else colors.ink.copy(alpha = 0.78f)
+    val container = if (primary) colors.surface else Color.Transparent
+    val fg = if (primary) colors.brand else colors.ink.copy(alpha = 0.78f)
     Box(
         modifier = modifier
             .then(if (primary && enabled) Modifier.shadow(AnebElevation.level2, AnebShapes.button, clip = false) else Modifier)
             .clip(AnebShapes.button)
             .background(if (enabled) container else container.copy(alpha = 0.4f))
-            .border(1.dp, if (primary) colors.excellent.copy(alpha = 0.48f) else colors.hairline, AnebShapes.pill)
+            .border(1.dp, if (primary) colors.brand.copy(alpha = 0.48f) else colors.hairline, AnebShapes.button)
             .pressable(onClick = onClick, enabled = enabled)
-            .padding(vertical = 13.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 6.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             color = if (enabled) fg else fg.copy(alpha = 0.5f),
-            fontSize = 11.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
         )
@@ -295,7 +297,7 @@ private fun SimpleResultView(
     ) {
         // ---- 连接横幅（结果态：分档色点 + 网络副行）----
         StBanner(
-            isp = "测试完成",
+            isp = "测试记录",
             sub = NetworkLabel.forRun(run),
             action = "",
             onAction = {},
@@ -305,12 +307,14 @@ private fun SimpleResultView(
         Spacer(Modifier.height(20.dp))
 
         // ---- 270° 1:1 结果圆环（与 result-simple.html 同构）----
+        val fallbackFirstTokenMs = t1?.value?.takeIf { score == null && it.isFinite() && it >= 0.0 }
         AnebScoreRing(
             score = score?.roundToInt(),
+            valueText = fallbackFirstTokenMs?.let { String.format(java.util.Locale.ROOT, "%.2f", it / 1_000.0) },
             fraction = score?.let { (it / 100.0).toFloat() }?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f,
             accent = band,
-            label = grade?.labelFriendly ?: "未完成",
-            supporting = "AI 体验分",
+            label = if (fallbackFirstTokenMs != null) "秒 · 首字响应" else grade?.labelFriendly ?: "暂无评分",
+            supporting = if (fallbackFirstTokenMs != null) "AI 体验分未生成" else "AI 体验分",
             modifier = Modifier.size(206.dp),
         )
 
@@ -334,6 +338,14 @@ private fun SimpleResultView(
             ),
         )
 
+        if (t1?.value == null || rows["T2"]?.row?.value == null || t3?.value == null) {
+            Text(
+                "— 表示本次没有可用测量值",
+                fontSize = 12.sp,
+                color = colors.muted,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+        }
         Spacer(Modifier.height(18.dp))
         OutcomeConclusionBlock(conclusions)
 
@@ -358,7 +370,7 @@ private fun SimpleResultView(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("再测一次实时 AI 语音（Profile 4）", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
-                        Text("文字流式好不代表实时语音一定稳，补测口到耳时延与 M7 静默", fontSize = 9.5.sp, color = colors.muted, modifier = Modifier.padding(top = 2.dp))
+                        Text("文字流式好不代表实时语音一定稳，补测口到耳时延与 M7 静默", fontSize = 11.sp, color = colors.muted, modifier = Modifier.padding(top = 2.dp))
                     }
                     Text("去测 ›", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.brand)
                 }
@@ -388,14 +400,14 @@ private fun OutcomeConclusionBlock(items: List<OutcomeConclusions.Item>) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(AnebShapes.xs)
-                    .background(Color(0x7A11162A))
+                    .background(colors.surface)
                     .border(1.dp, colors.hairline, AnebShapes.xs)
                     .padding(horizontal = 12.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 Text(
                     evidence,
-                    fontSize = 8.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = accent,
                     modifier = Modifier
@@ -406,7 +418,7 @@ private fun OutcomeConclusionBlock(items: List<OutcomeConclusions.Item>) {
                 Column(Modifier.weight(1f)) {
                     Text(item.title, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
                     Spacer(Modifier.height(3.dp))
-                    Text(item.body, fontSize = 10.sp, lineHeight = 15.sp, color = colors.muted)
+                    Text(item.body, fontSize = 11.sp, lineHeight = 15.sp, color = colors.muted)
                 }
             }
             if (index < items.lastIndex) Spacer(Modifier.height(7.dp))
@@ -485,7 +497,7 @@ private fun buildShareModel(
     val gradeArgb = colors.gradeColor(grade).toArgb()
     return ShareCard.Model(
         score = run.aqsScore?.roundToInt(),
-        gradeLabel = grade?.labelFriendly ?: "未完成",
+        gradeLabel = grade?.labelFriendly ?: "暂无评分",
         gradeColorArgb = gradeArgb,
         verdict = verdict,
         tiles = listOf(
@@ -549,7 +561,7 @@ private fun DetailedResultView(
                     fontSize = 11.sp, color = colors.invalidNeutral,
                 )
             }
-            exportStatus?.let { Text(it, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = colors.invalidNeutral) }
+            exportStatus?.let { Text(it, fontSize = 11.sp, color = colors.invalidNeutral) }
         }
         item { ClaimScopeFooter(run) }
     }
@@ -661,7 +673,7 @@ private fun AqsHeadline(
         if (score != null) {
             val grade = ResultFormat.aqsGrade(score)
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(String.format(Locale.ROOT, "%.1f", score), fontSize = 44.sp, fontWeight = FontWeight.Black, color = colors.gradeColorByKey(grade))
+                Text(String.format(Locale.ROOT, "%.1f", score), style = AnebType.DisplayScore, fontSize = 44.sp, fontWeight = FontWeight.Light, color = colors.gradeColorByKey(grade))
                 Spacer(Modifier.width(10.dp))
                 Text(
                     "AQS ${ResultFormat.gradeLabel(grade)}",
@@ -682,7 +694,7 @@ private fun AqsHeadline(
                 ApproxGroupSubscoreRow(scenarios)
                 Text(
                     "子分为分级近似（本 run 无落库上报体）",
-                    fontSize = 9.5.sp,
+                    fontSize = 11.sp,
                     color = colors.faint,
                     modifier = Modifier.padding(top = 4.dp),
                 )
@@ -706,7 +718,7 @@ private fun AqsHeadline(
                 }
             }
         } else {
-            Text("AQS —", fontSize = 44.sp, fontWeight = FontWeight.Black, color = colors.invalidNeutral)
+            Text("AQS —", style = AnebType.DisplayScore, fontSize = 44.sp, fontWeight = FontWeight.Light, color = colors.invalidNeutral)
             Text(
                 "不可计算：${run.aqsNotComputableReason ?: run.status ?: "unknown"}",
                 color = colors.invalidNeutral, fontSize = 14.sp,
@@ -759,11 +771,11 @@ private fun GroupChip(label: String, band: Color, valueText: String, subText: St
     Column(
         modifier = modifier.clip(AnebShapes.sm).background(colors.surface2).padding(horizontal = 9.dp, vertical = 8.dp),
     ) {
-        Text(label, fontSize = 9.5.sp, color = colors.muted, maxLines = 1)
+        Text(label, fontSize = 11.sp, color = colors.muted, maxLines = 1)
         Spacer(Modifier.height(3.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(valueText, style = AnebType.StatValue, fontSize = 16.sp, color = band)
-            Text(" $subText", fontSize = 10.sp, color = colors.faint, modifier = Modifier.padding(bottom = 1.dp))
+            Text(" $subText", fontSize = 11.sp, color = colors.faint, modifier = Modifier.padding(bottom = 1.dp))
         }
     }
 }
@@ -794,7 +806,7 @@ private fun AqsBreakdownSection(
                     run.aqsScore != null -> {
                         Text(
                             "无落库子分，以下为分级近似（优 1.0 / 良 .75 / 可 .5 / 差 .25）",
-                            fontSize = 10.5.sp,
+                            fontSize = 11.sp,
                             color = colors.faint,
                             modifier = Modifier.padding(bottom = 6.dp),
                         )
@@ -864,7 +876,7 @@ private fun AqsContribRow(kpi: ResultAqsBreakdown.KpiContribution) {
             Text(
                 "${String.format(Locale.ROOT, "%.1f", kpi.contributionPoints)}分",
                 style = AnebType.StatValue,
-                fontSize = 9.5.sp,
+                fontSize = 11.sp,
                 color = colors.faint,
             )
         }
@@ -883,7 +895,7 @@ private fun AqsV02BreakdownSection(breakdown: ResultAqsBreakdown.Breakdown) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
                     "阶段二口径：v0.1 各组 ×0.8 + 连续性 20%（C1 会话中断 / C2 切换恢复）",
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     color = colors.faint,
                     modifier = Modifier.padding(bottom = 6.dp),
                 )
@@ -924,7 +936,7 @@ internal fun KpiLine(row: ResultFormat.KpiRow, prefix: String = "") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     ResultFormat.formatValue(row),
-                    fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                    style = com.aneb.probe.ui.theme.AnebType.StatValue, fontSize = 14.sp,
                     color = colors.ink,
                 )
                 Spacer(Modifier.width(8.dp))
@@ -985,7 +997,7 @@ private fun ClaimScopeFooter(run: TestRun) {
         Text(ResultFormat.AQS_DISCLAIMER_TEXT, fontSize = 11.sp, color = colors.invalidNeutral)
         Text(
             "kpi_set=${run.kpiSet} aqs=${run.aqsVersion} schema=${run.schemaVersion} profiles=${run.profileVersions}",
-            fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = colors.invalidNeutral,
+            fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = colors.invalidNeutral,
         )
     }
 }

@@ -33,7 +33,9 @@ import androidx.compose.ui.unit.sp
 import com.aneb.probe.scoring.ReportAnalyzer.KpiSeries
 import com.aneb.probe.scoring.ReportAnalyzer.Method
 import com.aneb.probe.scoring.ReportAnalyzer.ReportAnalysis
-import com.aneb.probe.ui.components.GlassChrome
+import com.aneb.probe.ui.components.AnebDetailSection
+import com.aneb.probe.ui.components.AnebPageIntro
+import com.aneb.probe.ui.components.AnebTopBar
 import com.aneb.probe.ui.components.SectionLabel
 import com.aneb.probe.ui.theme.AnebElevation
 import com.aneb.probe.ui.theme.AnebShapes
@@ -63,7 +65,8 @@ fun ReportScreen(
     val colors = AnebTheme.colors
     Column(modifier = Modifier.fillMaxSize().background(colors.background).padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(8.dp))
-        GlassHeader("敏感度报告", onBack)
+        AnebTopBar(showBack = true, onBack = onBack)
+        AnebPageIntro(title = "敏感度报告")
 
         if (analysis == null) {
             Text("加载中…", color = colors.muted, modifier = Modifier.padding(top = 24.dp))
@@ -126,7 +129,7 @@ fun ReportScreen(
             item {
                 Text(
                     analysis.claimScopeNote,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     color = colors.faint,
                     modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
                 )
@@ -136,45 +139,27 @@ fun ReportScreen(
         exportStatus?.let {
             Text(
                 it,
-                fontSize = 9.5.sp,
-                fontFamily = FontFamily.Monospace,
-                color = colors.faint,
+                fontSize = 11.sp,
+                color = colors.muted,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             )
         }
 
-        // 底部玻璃操作区
-        GlassChrome(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 10.dp)
-                .clip(AnebShapes.card)
-                .border(1.dp, colors.hairline, AnebShapes.card),
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                IosSoftButton("导出 MD", onExportMarkdown, Modifier.weight(1f))
-                IosSoftButton("导出 JSON", onExportJson, Modifier.weight(1f))
-                IosFilledButton("分享", onShare, Modifier.weight(1f))
-            }
+            IosSoftButton("导出 MD", onExportMarkdown, Modifier.weight(1f))
+            IosSoftButton("导出 JSON", onExportJson, Modifier.weight(1f))
+            IosFilledButton("分享", onShare, Modifier.weight(1f))
         }
     }
 }
 
-/** iOS 卡片容器：#1C1C1E 连续圆角（card 22）+ hairline 描边 + 细阴影。 */
+/** 同结果列表使用单线分区，不叠加有色卡片。 */
 @Composable
 private fun IosCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val colors = AnebTheme.colors
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .shadow(AnebElevation.level1, AnebShapes.card, clip = false)
-            .clip(AnebShapes.card)
-            .background(colors.surface)
-            .border(1.dp, colors.hairline, AnebShapes.card),
-    ) { content() }
+    AnebDetailSection(modifier.fillMaxWidth()) { content() }
 }
 
 @Composable
@@ -198,15 +183,8 @@ private fun HeadlineCard(text: String) {
 @Composable
 private fun GuidanceCard(text: String) {
     val colors = AnebTheme.colors
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp)
-            .clip(AnebShapes.card)
-            .background(colors.surfaceMuted)
-            .border(1.dp, colors.hairline, AnebShapes.card),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+    AnebDetailSection(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Column(modifier = Modifier.padding(vertical = 10.dp)) {
             Text("样本积累中", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.ink)
             Spacer(Modifier.height(6.dp))
             Text(text, fontSize = 12.5.sp, color = colors.muted)
@@ -256,7 +234,7 @@ private fun TokenProjectionCard(a: ReportAnalysis) {
             KvRow("会话中断率", p.sessionDropRate?.let { "${fnum(it * 100)}%" } ?: "—")
             KvRow("每会话上行重发", "${fnum(p.uplinkResendTokensLow)}–${fnum(p.uplinkResendTokensHigh)} token")
             Spacer(Modifier.height(8.dp))
-            Text(p.note, fontSize = 10.5.sp, color = colors.faint)
+            Text(p.note, fontSize = 11.sp, color = colors.faint)
         }
     }
 }
@@ -280,7 +258,7 @@ private fun AnchorRow(name: String, statement: String, source: String) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
         Text(name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.brand2)
         Text(statement, fontSize = 11.5.sp, color = colors.ink)
-        Text(source, fontSize = 10.sp, color = colors.faint)
+        Text(source, fontSize = 11.sp, color = colors.faint)
     }
 }
 

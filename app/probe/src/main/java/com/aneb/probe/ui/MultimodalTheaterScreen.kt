@@ -60,7 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.aneb.probe.R
 import com.aneb.probe.engine.BehaviorTraceRunner
 import com.aneb.probe.ui.components.AnebGlyph
-import com.aneb.probe.ui.components.AnebGradientCard
+import com.aneb.probe.ui.components.AnebDetailSection
 import com.aneb.probe.ui.components.AnebIcon
 import com.aneb.probe.ui.components.AnebMetric
 import com.aneb.probe.ui.components.AnebMetricTrio
@@ -134,19 +134,18 @@ fun MultimodalTheaterScreen(
             .fillMaxSize()
             .background(colors.background)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 16.dp),
     ) {
         AnebTopBar(showBack = true, onBack = onBack, showMenu = false)
         Row(verticalAlignment = Alignment.Bottom) {
             AnebPageIntro(
-                eyebrow = "ANEB-PROFILE-V2 · MULTIMODAL",
                 title = "多模态 AI 实战",
-                subtitle = "节点 $nodeLabel · 真实上传文档与 4K 航拍图并实测多模态推理流",
+                subtitle = "Profile V2 · 节点 $nodeLabel · 真实上传文档与 4K 航拍图并实测多模态推理流",
                 modifier = Modifier.weight(1f),
             )
             Text(
                 "合同",
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 color = colors.brand,
                 modifier = Modifier
                     .clip(CircleShape)
@@ -162,10 +161,7 @@ fun MultimodalTheaterScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xA80B1020))
-                .border(1.dp, colors.hairline, RoundedCornerShape(12.dp))
-                .padding(3.dp),
+                .padding(vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             ModeTogglePill(
@@ -187,7 +183,7 @@ fun MultimodalTheaterScreen(
         Spacer(Modifier.height(9.dp))
 
         // ---- 紧凑操作控制卡 ----
-        AnebGradientCard(Modifier.fillMaxWidth(), radius = 15.dp) {
+        AnebDetailSection(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -209,44 +205,42 @@ fun MultimodalTheaterScreen(
                         result?.score?.let { sc ->
                             Text(
                                 "独立多模态得分 ${String.format(Locale.ROOT, "%.1f", sc)} 分（独立口径，不混入 v1 Token AQS）",
-                                fontSize = 9.sp,
+                                fontSize = 11.sp,
                                 color = colors.excellent,
                                 modifier = Modifier.padding(top = 2.dp),
                             )
                         }
                     }
                     Spacer(Modifier.width(8.dp))
-                    Box(
+                    if (running) ClassicStopAction("停止", onCancel) else Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .background(
                                 when {
-                                    running -> colors.poor
                                     startBlocked -> colors.surfaceMuted
                                     else -> colors.brand
                                 },
                             )
                             .pressable(
-                                enabled = running || !startBlocked,
-                                onClick = { if (running) onCancel() else onStart() },
+                                enabled = !startBlocked,
+                                onClick = onStart,
                             )
                             .padding(horizontal = 14.dp, vertical = 9.dp),
                     ) {
                         Text(
                             when {
-                                running -> "停止"
                                 startBlocked -> "占用中"
                                 result != null -> "重测"
                                 else -> "开始实战"
                             },
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (startBlocked) colors.muted else Color(0xFF05121A),
+                            color = if (startBlocked) colors.muted else androidx.compose.material3.MaterialTheme.colorScheme.onPrimary,
                         )
                     }
                 }
                 error?.let {
-                    Text(it, fontSize = 9.5.sp, color = colors.poor, modifier = Modifier.padding(top = 6.dp))
+                    Text(it, fontSize = 11.sp, color = colors.poor, modifier = Modifier.padding(top = 6.dp))
                 }
             }
         }
@@ -263,6 +257,9 @@ fun MultimodalTheaterScreen(
         Spacer(Modifier.height(10.dp))
 
         // ---- 下半区：严格固定高度（368dp）自动滚动真实多模态业务播放视窗 ----
+        Text(if (quickMode) "业务现场 · 快速三模态" else "业务现场 · 完整 20 项任务",
+            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
+        Spacer(Modifier.height(5.dp))
         FixedHeightMultimodalWorkspace(
             running = running,
             liveProgress = liveProgress,
@@ -276,7 +273,7 @@ fun MultimodalTheaterScreen(
             text = if (quickMode) "三模态执行队列（点击已完成项看详情）" else "20 任务多模态执行矩阵（点击看详情）",
             modifier = Modifier.padding(top = 14.dp, start = 4.dp, bottom = 7.dp),
         )
-        AnebGradientCard(Modifier.fillMaxWidth(), radius = 15.dp) {
+        AnebDetailSection(Modifier.fillMaxWidth()) {
             val cols = if (plannedKinds.size <= 3) plannedKinds.size.coerceAtLeast(1) else 4
             Column(
                 modifier = Modifier.padding(10.dp),
@@ -324,15 +321,15 @@ fun MultimodalTheaterScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0x8811172B))
+                    .background(colors.surface)
                     .border(1.dp, colors.hairline, RoundedCornerShape(12.dp))
                     .pressable(onClick = { showRawLogs = !showRawLogs })
                     .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("工程原始轨迹日志（${logs.size} 条）", fontSize = 10.sp, color = colors.muted)
-                Text(if (showRawLogs) "收起" else "展开", fontSize = 10.sp, color = colors.brand)
+                Text("工程原始轨迹日志（${logs.size} 条）", fontSize = 11.sp, color = colors.muted)
+                Text(if (showRawLogs) "收起" else "展开", fontSize = 11.sp, color = colors.brand)
             }
             if (showRawLogs) {
                 Column(
@@ -340,14 +337,14 @@ fun MultimodalTheaterScreen(
                         .fillMaxWidth()
                         .padding(top = 6.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF070B14))
+                        .background(colors.background)
                         .border(1.dp, colors.hairline, RoundedCornerShape(12.dp))
                         .padding(10.dp),
                 ) {
                     logs.takeLast(14).forEach { line ->
                         Text(
                             line,
-                            fontSize = 8.5.sp,
+                            fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                             color = colors.faint,
                             modifier = Modifier.padding(vertical = 1.5.dp),
@@ -359,7 +356,7 @@ fun MultimodalTheaterScreen(
 
         Text(
             "口径说明：快速三模态从冻结 golden_trace.jsonl 抽取各模态代表任务执行真实载荷上行与 SSE 推理流；完整 20 任务轨迹用于官方 aneb-profile-v2 完整取证评分。",
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             lineHeight = 14.sp,
             color = colors.faint,
             modifier = Modifier.padding(top = 12.dp, bottom = 28.dp, start = 4.dp, end = 4.dp),
@@ -380,7 +377,7 @@ private fun MultimodalHighFreqTelemetryDeck(
     val step = liveProgress?.currentStep
     val kind = liveProgress?.currentWorkloadKind ?: "image"
     val accent = when (kind) {
-        "image" -> colors.excellent
+        "image" -> colors.brand
         "document" -> colors.brand2
         else -> colors.brand
     }
@@ -416,7 +413,6 @@ private fun MultimodalHighFreqTelemetryDeck(
 
     val liveJitter = liveProgress?.liveInstantJitterMs ?: liveProgress?.echoJitterMs ?: result?.metrics?.get("TOK-N04")
     val liveRtt = liveProgress?.echoP50Ms ?: result?.metrics?.get("TOK-N03")
-    val speedHist = liveProgress?.liveSpeedHistory.orEmpty()
     val intervalHist = liveProgress?.liveIntervalHistoryMs.orEmpty()
     val peakInterval = intervalHist.maxOrNull()
 
@@ -432,7 +428,7 @@ private fun MultimodalHighFreqTelemetryDeck(
                             "${((liveProgress.streamedTokens.toFloat() / liveProgress.plannedTokens) * 100f).roundToInt().coerceIn(0, 100)}"
                         } else "—",
                     "%",
-                    colors.excellent,
+                    colors.brand,
                 ),
             ),
         )
@@ -441,8 +437,7 @@ private fun MultimodalHighFreqTelemetryDeck(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF0A1020))
-                .border(1.dp, accent.copy(alpha = if (running) 0.45f else 0.22f), RoundedCornerShape(14.dp))
+                .background(colors.background)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Row(
@@ -451,18 +446,18 @@ private fun MultimodalHighFreqTelemetryDeck(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(rateTitle, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
+                    Text(rateTitle, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
                     Text(
                         buildString {
                             if (liveProgress != null && liveProgress.currentUploadBytes > 0L) {
                                 append("载荷 ${formatBytes(liveProgress.uploadedBytes)} / ${formatBytes(liveProgress.currentUploadBytes)}")
                             } else {
-                                append("25Hz 精细波形 · 分片/Token 到达间隔实时捕捉")
+                                append("按采样顺序展示 · 不代表等长时间")
                             }
                             peakInterval?.let { append(" · 峰值 ${it.roundToInt()}ms") }
                         },
-                        fontSize = 8.5.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        style = com.aneb.probe.ui.theme.AnebType.Caption,
                         color = colors.muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -473,15 +468,15 @@ private fun MultimodalHighFreqTelemetryDeck(
                     Text(
                         rateVal,
                         fontSize = 23.sp,
-                        fontFamily = FontFamily.Monospace,
+                        style = com.aneb.probe.ui.theme.AnebType.StatValue,
                         fontWeight = FontWeight.Bold,
                         color = accent,
                     )
                     Spacer(Modifier.width(3.dp))
                     Text(
                         rateUnit,
-                        fontSize = 9.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        style = com.aneb.probe.ui.theme.AnebType.Caption,
                         color = colors.muted,
                         modifier = Modifier.padding(bottom = 4.dp),
                     )
@@ -490,122 +485,15 @@ private fun MultimodalHighFreqTelemetryDeck(
 
             Spacer(Modifier.height(8.dp))
 
-            // 114dp 精密双层示波窗：44 柱毫秒级间隔脉冲 + 自动缩放 48 点高速率发光折线
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(114.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF050914), Color(0xFF0A1428))))
-                    .border(1.dp, accent.copy(alpha = 0.24f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 7.dp, vertical = 6.dp),
-            ) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    listOf(0.25f, 0.50f, 0.75f).forEach { frac ->
-                        drawLine(
-                            color = Color(0x226890C8),
-                            start = Offset(0f, h * frac),
-                            end = Offset(w, h * frac),
-                            strokeWidth = 0.8.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
-                        )
-                    }
-
-                    // 第 1 层：精细毫秒级分片/Token 到达间隔脉冲柱（自动拉伸纵深，放大微抖动！）
-                    val bars = intervalHist.takeLast(44)
-                    if (bars.isNotEmpty()) {
-                        val bMin = (bars.minOrNull() ?: 0.0) * 0.75
-                        val bMax = maxOf(bMin + 6.0, (bars.maxOrNull() ?: 20.0) * 1.1)
-                        val span = (bMax - bMin).coerceAtLeast(1.0)
-                        val gap = 1.8.dp.toPx()
-                        val barW = ((w - gap * (bars.size - 1)) / bars.size.coerceAtLeast(1)).coerceIn(2f, 9f)
-                        val offsetX = (w - bars.size * (barW + gap) + gap).coerceAtLeast(0f)
-                        bars.forEachIndexed { idx, ms ->
-                            val norm = ((ms - bMin) / span).toFloat().coerceIn(0.10f, 0.94f)
-                            val barH = h * norm
-                            val x = offsetX + idx * (barW + gap)
-                            val spike = ms >= 100.0
-                            val c = if (spike) colors.poor else accent.copy(alpha = 0.45f)
-                            drawRoundRect(
-                                brush = Brush.verticalGradient(
-                                    listOf(c.copy(alpha = 0.88f), c.copy(alpha = 0.12f)),
-                                    startY = h - barH,
-                                    endY = h,
-                                ),
-                                topLeft = Offset(x, h - barH),
-                                size = Size(barW, barH),
-                                cornerRadius = CornerRadius(barW * 0.35f, barW * 0.35f),
-                            )
-                        }
-                    }
-
-                    // 第 2 层：48 点瞬时速率/时延发光主曲线（动态贴合活跃区间 min..max，波动震撼清晰）
-                    val series = if (speedHist.size >= 2) speedHist else intervalHist
-                    if (series.size >= 2) {
-                        val sMin = series.minOrNull() ?: 0.0
-                        val sMax = series.maxOrNull() ?: 10.0
-                        val pad = maxOf((sMax - sMin) * 0.20, maxOf(sMax * 0.08, 2.0))
-                        val lo = (sMin - pad).coerceAtLeast(0.0)
-                        val hi = sMax + pad
-                        val span = (hi - lo).coerceAtLeast(1.0)
-                        val stepX = w / (series.size - 1).coerceAtLeast(1)
-                        val strokePath = Path()
-                        val fillPath = Path()
-                        var lastX = 0f
-                        var lastY = h * 0.5f
-                        series.forEachIndexed { idx, v ->
-                            val x = idx * stepX
-                            val y = h * (1f - ((v - lo) / span).toFloat().coerceIn(0.08f, 0.94f))
-                            lastX = x
-                            lastY = y
-                            if (idx == 0) {
-                                strokePath.moveTo(x, y)
-                                fillPath.moveTo(x, h)
-                                fillPath.lineTo(x, y)
-                            } else {
-                                strokePath.lineTo(x, y)
-                                fillPath.lineTo(x, y)
-                            }
-                        }
-                        fillPath.lineTo(lastX, h)
-                        fillPath.close()
-                        drawPath(
-                            path = fillPath,
-                            brush = Brush.verticalGradient(listOf(accent.copy(alpha = 0.25f), Color.Transparent)),
-                        )
-                        drawPath(
-                            path = strokePath,
-                            color = Color(0xFFF4FCFF),
-                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
-                        )
-                        drawCircle(accent.copy(alpha = 0.38f), radius = 6.dp.toPx(), center = Offset(lastX, lastY))
-                        drawCircle(Color.White, radius = 2.6.dp.toPx(), center = Offset(lastX, lastY))
-                    }
-                }
-
-                Text(
-                    if (running) "25Hz LIVE WAVEFORM" else "MULTIMODAL OSCILLOSCOPE",
-                    fontSize = 7.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = if (running) accent else colors.faint,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color(0xCC060A16))
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                )
-                if (speedHist.size < 2 && intervalHist.size < 2) {
-                    Text(
-                        if (running) "正在采集实时上行与推理到达脉冲…" else "点击「开始实战」后实时绘制毫秒级分片/Token 抖动波形",
-                        fontSize = 9.sp,
-                        color = colors.faint,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
-            }
+            // The engine's speed history interleaves Mbps and tok/s without per-point tags.
+            // Do not draw it as one series. The headline above still uses the active phase's unit.
+            ActualSampleChart(
+                bars = intervalHist.takeLast(44),
+                line = emptyList(),
+                barsLabel = "阶段时长样本（ms，含 Echo 与到达间隔）",
+                lineLabel = "",
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -641,7 +529,7 @@ private fun FixedHeightMultimodalWorkspace(
         (runRotation + taskSlot) % RealisticScenarioCatalog.multimodalTextCases.size,
     ]
     val (glyph, title, accent) = when (kind) {
-        "image" -> Triple(AnebGlyph.Image, "高清图片多模态分析", colors.excellent)
+        "image" -> Triple(AnebGlyph.Image, "高清图片多模态分析", colors.brand)
         "document" -> Triple(AnebGlyph.Document, "长文档结构化解析", colors.brand2)
         else -> Triple(AnebGlyph.Chat, "企业架构知识问答流", colors.brand)
     }
@@ -702,14 +590,14 @@ private fun FixedHeightMultimodalWorkspace(
             .fillMaxWidth()
             .height(368.dp) // 严格固定高度，彻底消除高度跳动
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF0A0F1E))
-            .border(1.dp, accent.copy(alpha = if (running) 0.50f else 0.28f), RoundedCornerShape(16.dp)),
+            .background(colors.background)
+            .border(1.dp, colors.hairline, RoundedCornerShape(16.dp)),
     ) {
         // ---- 固定顶栏 ----
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF11182D))
+                .background(colors.surface)
                 .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -729,14 +617,13 @@ private fun FixedHeightMultimodalWorkspace(
             Spacer(Modifier.width(6.dp))
             Text(
                 statusPill,
-                fontSize = 8.5.sp,
-                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                style = com.aneb.probe.ui.theme.AnebType.Caption,
                 fontWeight = FontWeight.SemiBold,
-                color = accent,
+                color = if (liveProgress == null) colors.muted else colors.brand,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.14f))
-                    .border(1.dp, accent.copy(alpha = 0.4f), CircleShape)
+                    .border(1.dp, colors.hairline, CircleShape)
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
@@ -785,7 +672,7 @@ private fun FixedHeightMultimodalWorkspace(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(11.dp))
-                    .background(Color(0xFF0E162B))
+                    .background(colors.surface)
                     .border(1.dp, colors.hairline, RoundedCornerShape(11.dp))
                     .padding(horizontal = 10.dp, vertical = 9.dp),
             ) {
@@ -800,7 +687,7 @@ private fun FixedHeightMultimodalWorkspace(
                             "document" -> docCase.reportTitle
                             else -> textCase.reportTitle
                         },
-                        fontSize = 9.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = accent,
                         maxLines = 1,
@@ -816,8 +703,8 @@ private fun FixedHeightMultimodalWorkspace(
                         } else {
                             "等待开始"
                         },
-                        fontSize = 8.5.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        style = com.aneb.probe.ui.theme.AnebType.Caption,
                         color = colors.muted,
                     )
                 }
@@ -832,7 +719,7 @@ private fun FixedHeightMultimodalWorkspace(
                                 }
                             }
                         },
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         lineHeight = 15.5.sp,
                         color = colors.ink,
                     )
@@ -843,7 +730,7 @@ private fun FixedHeightMultimodalWorkspace(
                             isUploading -> "正在上传真实多模态载荷（已传 ${formatBytes(uploaded)} / ${formatBytes(totalUpload)}），上传完毕立即触发流式视觉/语义解析…"
                             else -> "多模态载荷已送达推理节点，正在等待首字 TTFT 返回…"
                         },
-                        fontSize = 9.5.sp,
+                        fontSize = 11.sp,
                         lineHeight = 15.sp,
                         color = colors.muted,
                     )
@@ -898,7 +785,7 @@ private fun RealVisionImagePayloadCard(
                 if (isUploading) {
                     val splitY = h * uploadFrac.coerceIn(0.04f, 0.98f)
                     drawRect(
-                        color = Color(0x99050A16),
+                        color = Color.Black.copy(alpha = .60f),
                         topLeft = Offset(0f, splitY),
                         size = Size(w, h - splitY),
                     )
@@ -924,7 +811,7 @@ private fun RealVisionImagePayloadCard(
             }
             Text(
                 "${visionCase.fileName} · ${formatBytes(totalBytes)}",
-                fontSize = 8.sp,
+                fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
@@ -932,7 +819,7 @@ private fun RealVisionImagePayloadCard(
                     .align(Alignment.TopStart)
                     .padding(7.dp)
                     .clip(RoundedCornerShape(5.dp))
-                    .background(Color(0xC8050A16))
+                    .background(Color.Black.copy(alpha = .78f))
                     .padding(horizontal = 6.dp, vertical = 2.5.dp),
             )
             Text(
@@ -942,15 +829,15 @@ private fun RealVisionImagePayloadCard(
                     showVisionOverlay -> visionCase.detectionSummary
                     else -> "4K 实景多模态样本 · ${visionCase.resolutionTag}"
                 },
-                fontSize = 8.sp,
-                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                style = com.aneb.probe.ui.theme.AnebType.Caption,
                 fontWeight = FontWeight.Bold,
-                color = if (isUploading) colors.brand else accent,
+                color = if (isUploading) colors.brand else colors.ink,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(7.dp)
                     .clip(RoundedCornerShape(5.dp))
-                    .background(Color(0xCC050A16))
+                    .background(Color.Black.copy(alpha = .80f))
                     .padding(horizontal = 6.dp, vertical = 2.5.dp),
             )
             Box(
@@ -958,7 +845,7 @@ private fun RealVisionImagePayloadCard(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(3.dp)
-                    .background(Color(0x88050A16)),
+                    .background(Color.Black.copy(alpha = .54f)),
             ) {
                 Box(
                     modifier = Modifier
@@ -986,7 +873,7 @@ private fun RealDocumentPayloadCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF101830))
+            .background(colors.surface)
             .border(1.dp, if (isUploading) accent.copy(alpha = 0.55f) else colors.hairline, RoundedCornerShape(12.dp))
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -996,21 +883,21 @@ private fun RealDocumentPayloadCard(
                 modifier = Modifier
                     .size(width = 44.dp, height = 52.dp)
                     .clip(RoundedCornerShape(7.dp))
-                    .background(Color(0xFF172242))
+                    .background(colors.surface2)
                     .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(7.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     AnebIcon(glyph = AnebGlyph.Document, tint = accent, size = 18.dp)
-                    Text("PDF", fontSize = 7.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = accent)
+                    Text("PDF", fontSize = 11.sp, style = com.aneb.probe.ui.theme.AnebType.Caption, fontWeight = FontWeight.Bold, color = accent)
                 }
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(docCase.fileName, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(docCase.fileName, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     "${docCase.metaSummary} · ${formatBytes(totalBytes)}",
-                    fontSize = 8.5.sp,
+                    fontSize = 11.sp,
                     color = colors.muted,
                     modifier = Modifier.padding(top = 2.dp),
                 )
@@ -1021,8 +908,8 @@ private fun RealDocumentPayloadCard(
                     } else {
                         docCase.indexedSummary
                     },
-                    fontSize = 8.5.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    style = com.aneb.probe.ui.theme.AnebType.Caption,
                     color = accent,
                     modifier = Modifier.padding(top = 3.dp),
                 )
@@ -1033,7 +920,7 @@ private fun RealDocumentPayloadCard(
                 .fillMaxWidth()
                 .height(4.dp)
                 .clip(CircleShape)
-                .background(Color(0x55050A16)),
+                .background(Color.Black.copy(alpha = .34f)),
         ) {
             Box(
                 modifier = Modifier
@@ -1058,22 +945,22 @@ private fun RealTextPromptCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF172442))
+            .background(colors.surface)
             .border(1.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
             .padding(horizontal = 11.dp, vertical = 8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(textCase.roleTitle, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, color = accent)
+            Text(textCase.roleTitle, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accent)
             Text(
                 "Prompt ${formatBytes(uploadedBytes.coerceAtLeast(totalBytes))}",
-                fontSize = 8.sp,
-                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                style = com.aneb.probe.ui.theme.AnebType.Caption,
                 color = colors.muted,
             )
         }
         Text(
             textCase.prompt,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             lineHeight = 14.5.sp,
             color = colors.ink,
             modifier = Modifier.padding(top = 4.dp),
@@ -1092,21 +979,20 @@ private fun ModeTogglePill(
     val colors = AnebTheme.colors
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(if (active) colors.brand.copy(alpha = 0.18f) else Color.Transparent)
-            .border(1.dp, if (active) colors.brand.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(9.dp))
-            .pressable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 8.dp),
+            .height(48.dp)
+            .pressable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
             color = if (active) colors.ink else colors.muted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(colors.hairline))
+        if (active) Box(Modifier.align(Alignment.BottomCenter).width(30.dp).height(2.dp).background(colors.brand))
     }
 }
 
@@ -1122,7 +1008,7 @@ private fun TaskMatrixCell(
 ) {
     val colors = AnebTheme.colors
     val (glyph, kindShort, accent) = when (kind) {
-        "image" -> Triple(AnebGlyph.Image, "航拍图", colors.excellent)
+        "image" -> Triple(AnebGlyph.Image, "航拍图", colors.brand)
         "document" -> Triple(AnebGlyph.Document, "SLA文档", colors.brand2)
         else -> Triple(AnebGlyph.Chat, "架构问答", colors.brand)
     }
@@ -1140,7 +1026,7 @@ private fun TaskMatrixCell(
                     selected -> accent.copy(alpha = 0.28f)
                     active -> colors.brand.copy(alpha = 0.22f)
                     outcome != null -> cellColor.copy(alpha = 0.13f)
-                    else -> Color(0x66090D1C)
+                    else -> colors.background
                 },
             )
             .border(
@@ -1156,8 +1042,8 @@ private fun TaskMatrixCell(
             AnebIcon(glyph = glyph, tint = if (active || outcome != null) accent else colors.faint, size = 12.dp)
             Text(
                 String.format(Locale.ROOT, "%02d", index + 1),
-                fontSize = 8.5.sp,
-                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                style = com.aneb.probe.ui.theme.AnebType.Caption,
                 fontWeight = if (active || selected) FontWeight.Bold else FontWeight.Normal,
                 color = if (active || outcome != null) colors.ink else colors.faint,
             )
@@ -1169,7 +1055,7 @@ private fun TaskMatrixCell(
                 outcome != null -> if (outcome.succeeded) "通过" else "异常"
                 else -> kindShort
             },
-            fontSize = 8.5.sp,
+            fontSize = 11.sp,
             fontFamily = if (outcome != null) FontFamily.Monospace else FontFamily.Default,
             color = if (active) colors.brand else if (outcome != null) cellColor else colors.muted,
             maxLines = 1,
@@ -1186,18 +1072,18 @@ private fun SelectedTaskInspector(outcome: BehaviorTraceRunner.TaskExecutionOutc
         "document" -> "SLA 长文档解析"
         else -> "企业架构问答"
     }
-    AnebGradientCard(Modifier.fillMaxWidth(), radius = 14.dp) {
+    AnebDetailSection(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     "任务 #${outcome.taskIndex + 1} 明细 · $kindLabel (${outcome.taskId})",
-                    fontSize = 10.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.ink,
                 )
                 Text(
                     if (outcome.succeeded) "通过" else "异常",
-                    fontSize = 9.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (outcome.succeeded) colors.excellent else colors.poor,
                 )
@@ -1205,15 +1091,15 @@ private fun SelectedTaskInspector(outcome: BehaviorTraceRunner.TaskExecutionOutc
             Text(
                 "上行载荷 ${formatBytes(outcome.uploadBytes)} · 实测上行 ${outcome.uploadGoodputMbps?.let { String.format(Locale.ROOT, "%.1f Mbps", it) } ?: "—"} · " +
                     "首字 TTFT ${outcome.e2eTtftMs?.let { "${it.roundToInt()} ms" } ?: "—"}",
-                fontSize = 9.sp,
-                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                style = com.aneb.probe.ui.theme.AnebType.Caption,
                 color = colors.muted,
             )
             Text(
                 "Token 到达 ${outcome.receivedUniqueTokens}/${outcome.plannedTokens} · 准时率 ${outcome.onTimeRatio?.let { "${(it * 100.0).roundToInt()}%" } ?: "—"} · " +
                     "总耗时 ${String.format(Locale.ROOT, "%.1fs", outcome.actualDurationMs / 1000.0)}",
-                fontSize = 9.sp,
-                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                style = com.aneb.probe.ui.theme.AnebType.Caption,
                 color = colors.muted,
             )
         }
@@ -1228,7 +1114,7 @@ private fun ModalityBreakdownCard(tasks: List<BehaviorTraceRunner.TaskExecutionO
         Triple("document", AnebGlyph.Document, "SLA 长文档解析"),
         Triple("image", AnebGlyph.Image, "4K 航拍图多模态"),
     )
-    AnebGradientCard(Modifier.fillMaxWidth(), radius = 15.dp) {
+    AnebDetailSection(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("分模态实测表现对比", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
             groups.forEachIndexed { idx, (kind, glyph, label) ->
@@ -1239,7 +1125,7 @@ private fun ModalityBreakdownCard(tasks: List<BehaviorTraceRunner.TaskExecutionO
                     val avgTtft = list.mapNotNull { it.e2eTtftMs }.takeIf { it.isNotEmpty() }?.average()
                     val avgUp = list.mapNotNull { it.uploadGoodputMbps }.takeIf { it.isNotEmpty() }?.average()
                     val accent = when (kind) {
-                        "image" -> colors.excellent
+                        "image" -> colors.brand
                         "document" -> colors.brand2
                         else -> colors.brand
                     }
@@ -1252,8 +1138,8 @@ private fun ModalityBreakdownCard(tasks: List<BehaviorTraceRunner.TaskExecutionO
                             AnebIcon(glyph = glyph, tint = accent, size = 14.dp)
                             Spacer(Modifier.width(7.dp))
                             Column {
-                                Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = colors.ink)
-                                Text("成功 $ok/${list.size}", fontSize = 8.5.sp, color = colors.muted)
+                                Text(label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = colors.ink)
+                                Text("成功 $ok/${list.size}", fontSize = 11.sp, color = colors.muted)
                             }
                         }
                         Text(
@@ -1261,8 +1147,8 @@ private fun ModalityBreakdownCard(tasks: List<BehaviorTraceRunner.TaskExecutionO
                                 append("TTFT ${avgTtft?.let { "${it.roundToInt()}ms" } ?: "—"}")
                                 avgUp?.let { append(" · 上行 ${String.format(Locale.ROOT, "%.1fM", it)}") }
                             },
-                            fontSize = 9.5.sp,
-                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            style = com.aneb.probe.ui.theme.AnebType.Caption,
                             color = accent,
                         )
                     }

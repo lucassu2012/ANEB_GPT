@@ -370,7 +370,7 @@ fun ResearchRecordsScreen(onBack: () -> Unit) {
         TextButton(onClick = back, enabled = !busy) {
             Text(if (document != null && profilesOpen) "返回 App 研究索引" else if (document != null || profilesOpen) "返回研究列表" else "返回测试历史")
         }
-        Text(if (document == null) ResearchReaderCopy.title else "研究结果", style = MaterialTheme.typography.titleLarge)
+        AnebPageIntro(title = if (document == null) ResearchReaderCopy.title else "研究结果")
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
         notice?.let { Text(it, color = colors.ink, modifier = Modifier.padding(vertical = 8.dp)) }
         val current = document
@@ -416,22 +416,24 @@ fun ResearchRecordsScreen(onBack: () -> Unit) {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
                         Column(Modifier.fillMaxWidth()) {
-                            AnebPageIntro("R1 · MANUAL", ResearchReaderCopy.title, subtitle = ResearchReaderCopy.introduction)
-                            OutlinedButton(onClick = { action { refresh(); profilesOpen = true } }, enabled = !busy) { Text("App 研究索引 · 已存研究") }
-                            Button(onClick = { manualOpen = true }, enabled = !busy) { Text("新建 / 继续手工研究记录") }
-                            OutlinedButton(onClick = { privateSdkOpen = true }, enabled = !busy) { Text("私有 SDK 观察 · 独立本机副本") }
-                            OutlinedButton(onClick = { engineeringOpen = true }, enabled = !busy) { Text("工程采集原件 · 截图与采屏回看") }
-                            Button(onClick = { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, enabled = !busy) { Text("导入 JSON 记录") }
-                            Button(onClick = {
-                                batchPicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-                            }, enabled = !busy) { Text("批量导入原文与分析 JSON") }
+                            Text(ResearchReaderCopy.introduction, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ResearchPrimary(modifier = Modifier.fillMaxWidth(), onClick = { manualOpen = true }, enabled = !busy) { Text("新建 / 继续手工研究记录") }
+                                ResearchSecondary(modifier = Modifier.fillMaxWidth(), onClick = { action { refresh(); profilesOpen = true } }, enabled = !busy) { Text("App 研究索引 · 已存研究") }
+                                ResearchSecondary(modifier = Modifier.fillMaxWidth(), onClick = { privateSdkOpen = true }, enabled = !busy) { Text("私有 SDK 观察 · 独立本机副本") }
+                                ResearchSecondary(modifier = Modifier.fillMaxWidth(), onClick = { engineeringOpen = true }, enabled = !busy) { Text("工程采集原件 · 截图与采屏回看") }
+                                ResearchSecondary(modifier = Modifier.fillMaxWidth(), onClick = { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, enabled = !busy) { Text("导入 JSON 记录") }
+                                ResearchSecondary(modifier = Modifier.fillMaxWidth(), onClick = {
+                                    batchPicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                                }, enabled = !busy) { Text("批量导入原文与分析 JSON") }
+                            }
                             Text("每次最多 20 个文件、总计 10 MiB；单份仍限 1 MiB。只在预览中确认后写入本机。", color = colors.muted)
                             Text("先预览，再保存到本机。未识别的记录类型不作为实测导入。", color = colors.muted)
                         }
                     }
                     if (entries.isEmpty()) item { Text("暂无研究记录。可导入文本 alignment-1 或视频 research-video-1 文件；样例与观察声明分开。", color = colors.muted, modifier = Modifier.padding(vertical = 20.dp)) }
                     items(entries, key = { it.id }) { entry ->
-                        Card(Modifier.fillMaxWidth()) {
+                        ResearchSection(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp)) {
                                 if (entry.document == null) Text("无法读取的本地记录")
                                 entry.document?.let { doc ->
@@ -468,11 +470,11 @@ fun ResearchRecordsScreen(onBack: () -> Unit) {
                 reviewContent = {
                     if (pending == null) {
                         val review = analysis?.takeIf { it.sourceId == current.id && it.isBusinessVideo }
-                        Card(Modifier.fillMaxWidth()) {
+                        ResearchSection(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("本次业务视频复核 · 独立副本", style = MaterialTheme.typography.titleMedium)
                                 Text("仅接收 business-video-review-1；绑定原文 SHA 与完整原文。本机不读取或重验媒体，不替换原始状态或旧指标。")
-                                Button(enabled = !busy, onClick = {
+                                ResearchPrimary(enabled = !busy, onClick = {
                                     analysisImportSourceId = current.id
                                     analysis = null; pendingAnalysis = null
                                     analysisPicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
@@ -493,8 +495,8 @@ fun ResearchRecordsScreen(onBack: () -> Unit) {
                                     SelectionContainer { Text("复核 SHA-256：${review.id}\n关联原文：${review.sourceId}", style = MaterialTheme.typography.bodySmall) }
                                     review.summaryLines.forEach { Text(it) }
                                     review.attemptLines(current.records.single().attemptId).forEach { Text(it) }
-                                    if (pendingAnalysis != null) Button(enabled = !busy, onClick = {
-                                        val bytes = pendingAnalysis ?: return@Button
+                                    if (pendingAnalysis != null) ResearchPrimary(enabled = !busy, onClick = {
+                                        val bytes = pendingAnalysis ?: return@ResearchPrimary
                                         action {
                                             val source = withContext(Dispatchers.IO) { store.open(current.id) }
                                             val saved = withContext(Dispatchers.IO) { analysisStore.save(source, bytes) }
@@ -507,7 +509,7 @@ fun ResearchRecordsScreen(onBack: () -> Unit) {
                                     }) { Text("确认保存复核副本") }
                                     else {
                                         TextButton(enabled = !busy, onClick = { analysisExportId = review.id }) { Text("导出复核 JSON") }
-                                        OutlinedButton(enabled = !busy, onClick = {
+                                        ResearchSecondary(enabled = !busy, onClick = {
                                             selectedVideoReportTarget()?.let { videoReportConfirmation = videoReportConfirmation.select(it) }
                                         }) { Text("导出含复核的业务视频报告 ZIP") }
                                     }
@@ -603,8 +605,8 @@ fun ResearchRecordsScreen(onBack: () -> Unit) {
                 }
             }
             if (pending != null) {
-                Button(enabled = !busy, onClick = {
-                    val bytes = pending ?: return@Button
+                ResearchPrimary(enabled = !busy, onClick = {
+                    val bytes = pending ?: return@ResearchPrimary
                     action {
                         val alreadySaved = entries.any { it.id == current.id && it.document != null }
                         val saved = withContext(Dispatchers.IO) { store.save(bytes) }
@@ -621,9 +623,9 @@ fun ResearchRecordsScreen(onBack: () -> Unit) {
                     if (!current.isVideo) {
                         Text("按输入声明 App 查看", style = MaterialTheme.typography.labelLarge)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item { FilterChip(selected = appFilter == null, onClick = { clearAttemptTarget(); appFilter = null }, enabled = !busy, label = { Text("全部") }) }
+                            item { ResearchFilter(selected = appFilter == null, onClick = { clearAttemptTarget(); appFilter = null }, enabled = !busy, label = { Text("全部") }) }
                             items(appFilters) { option ->
-                                FilterChip(selected = appFilter == option, onClick = { clearAttemptTarget(); appFilter = option }, enabled = !busy, label = { Text(option.label) })
+                                ResearchFilter(selected = appFilter == option, onClick = { clearAttemptTarget(); appFilter = option }, enabled = !busy, label = { Text(option.label) })
                             }
                         }
                     }
@@ -638,7 +640,7 @@ fun ResearchRecordsScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall)
                     if (current.isVideo) {
                         Text("视频报告只打包已保存的原文与匹配分析，不需要人工结论，不是新播放测试。", style = MaterialTheme.typography.bodySmall)
-                        OutlinedButton(enabled = !busy && selectedVideoReportTarget() != null, onClick = {
+                        ResearchSecondary(enabled = !busy && selectedVideoReportTarget() != null, onClick = {
                             selectedVideoReportTarget()?.let { videoReportConfirmation = videoReportConfirmation.select(it) }
                         }) { Text(ResearchVideoOfflineReportCopy.title) }
                         if (selectedVideoReportTarget() == null) Text("请先保存视频原文，并选择本批已保存的分析；预览状态不能导出报告。", style = MaterialTheme.typography.bodySmall)
@@ -654,7 +656,7 @@ fun ResearchRecordsScreen(onBack: () -> Unit) {
                         }) { Text("清除 App / 来源 / condition / 会话筛选") }
                     }
                     if (!current.isVideo) Text("筛选只改变原记录的显示范围；已保存分析仍是整批副本，不会按当前筛选重算。", style = MaterialTheme.typography.bodySmall)
-                    if (conclusionPair != null) Card(Modifier.fillMaxWidth()) {
+                    if (conclusionPair != null) ResearchSection(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             var visibleConclusionCount by remember(conclusionPair) { mutableIntStateOf(50) }
                             Text("人工结论卡 · 整批单 App", style = MaterialTheme.typography.titleMedium)
@@ -665,7 +667,7 @@ fun ResearchRecordsScreen(onBack: () -> Unit) {
                             } else if (loadedConclusionPair != conclusionPair) {
                                 Text("正在检查本机结论卡…", style = MaterialTheme.typography.bodySmall)
                             } else {
-                                Button(enabled = !busy, onClick = {
+                                ResearchPrimary(enabled = !busy, onClick = {
                                     conclusionImportSourceId = conclusionPair.first
                                     conclusionImportAnalysisId = conclusionPair.second
                                     conclusionPicker.launch(arrayOf("text/plain", "text/markdown", "application/octet-stream"))
@@ -714,7 +716,7 @@ fun ResearchRecordsScreen(onBack: () -> Unit) {
                                     val endOffset = card.text.offsetByCodePoints(startOffset, minOf(pageSize, codePointCount - startCodePoint))
                                     Text("${card.appName} · ${current.sourceLabel} · 人工结论原文、非网络归因 · 纯文本第 ${safePage + 1}/$pageCount 页；不打开卡片内链接或媒体。", style = MaterialTheme.typography.bodySmall)
                                     SelectionContainer { Text("原文 SHA-256：${card.sourceId}\n分析 SHA-256：${card.analysisId}\n卡片 SHA-256：${card.id}", style = MaterialTheme.typography.bodySmall) }
-                                    OutlinedButton(enabled = !busy && selectedOfflineReportTarget() != null, onClick = {
+                                    ResearchSecondary(enabled = !busy && selectedOfflineReportTarget() != null, onClick = {
                                         selectedOfflineReportTarget()?.let { offlineReportConfirmation = offlineReportConfirmation.select(it) }
                                     }) { Text(ResearchOfflineReportCopy.title) }
                                     SelectionContainer {
@@ -755,12 +757,12 @@ fun ResearchRecordsScreen(onBack: () -> Unit) {
                     }
                 }
                 if (pending == null && analysisChoicesExpanded) item {
-                    Card(Modifier.fillMaxWidth()) {
+                    ResearchSection(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("派生分析 · 独立副本", style = MaterialTheme.typography.titleMedium)
                             if (currentAnalysis != null) TextButton(enabled = !busy, onClick = { analysis = null; pendingAnalysis = null }) { Text("取消分析选择") }
                             Text(ResearchReaderCopy.analysisGuide(current.isVideo))
-                            Button(enabled = !busy, onClick = {
+                            ResearchPrimary(enabled = !busy, onClick = {
                                 analysisImportSourceId = current.id
                                 analysis = null; pendingAnalysis = null
                                 analysisPicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
@@ -780,14 +782,14 @@ fun ResearchRecordsScreen(onBack: () -> Unit) {
                     }
                 }
                 if (currentAnalysis != null && (summaryExpanded || pendingAnalysis != null)) item {
-                    Card(Modifier.fillMaxWidth()) {
+                    ResearchSection(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(if (pendingAnalysis == null) "已保存分析副本" else "分析预览 · 尚未保存", style = MaterialTheme.typography.titleMedium)
                             if (!current.isVideo) Text("整批分析（未按 App / 来源 / condition / 会话筛选）：以下计数与分组不代表当前显示范围的指标；不自动合组或排名。")
                             SelectionContainer { Text("分析 SHA-256：${currentAnalysis.id}\n关联原文：${currentAnalysis.sourceId}", style = MaterialTheme.typography.bodySmall) }
                             currentAnalysis.summaryLines.forEach { Text(it) }
-                            if (pendingAnalysis != null) Button(enabled = !busy, onClick = {
-                                val bytes = pendingAnalysis ?: return@Button
+                            if (pendingAnalysis != null) ResearchPrimary(enabled = !busy, onClick = {
+                                val bytes = pendingAnalysis ?: return@ResearchPrimary
                                 action {
                                     val source = withContext(Dispatchers.IO) { store.open(current.id) }
                                     analysis = withContext(Dispatchers.IO) { analysisStore.save(source, bytes) }
@@ -1101,9 +1103,9 @@ private fun ResearchBusinessVideoRawPane(
             Text(document.sourceLabel)
             Text(document.sourceNotice)
             Text(if (preview) "预览 · 未保存" else "本机已保存 · 原字节可重开与导出")
-            if (preview) Button(enabled = !busy, onClick = onSave) { Text("确认保存未核验采集原文") }
+            if (preview) ResearchPrimary(enabled = !busy, onClick = onSave) { Text("确认保存未核验采集原文") }
             else {
-                OutlinedButton(enabled = !busy, onClick = onExportReport) { Text("导出采集原文报告 ZIP") }
+                ResearchSecondary(enabled = !busy, onClick = onExportReport) { Text("导出采集原文报告 ZIP") }
                 TextButton(enabled = !busy, onClick = onExportJson) { Text("导出原始 JSON") }
             }
             SelectionContainer { Text("原文 SHA-256：${document.id}", style = MaterialTheme.typography.bodySmall) }
@@ -1122,7 +1124,7 @@ private fun ResearchBusinessVideoRawPane(
             SelectionContainer { Text(displayValue(raw["events"]), style = MaterialTheme.typography.bodySmall) }
         }
         items(frames) { frame ->
-            Card(Modifier.fillMaxWidth()) {
+            ResearchSection(Modifier.fillMaxWidth()) {
                 SelectionContainer { Text(frame.toString(), Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) }
             }
         }
@@ -1137,7 +1139,7 @@ private fun ResearchBusinessVideoRawPane(
 private fun ResearchVideoAttemptCard(attempt: ResearchAttempt, analysis: ResearchAnalysis?) {
     val raw = attempt.raw
     var detailsExpanded by remember(raw) { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
+    ResearchSection(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("${attempt.attemptId} · ${attempt.statusLabel}", style = MaterialTheme.typography.titleMedium)
             if (analysis == null) Text("首画面区间与30秒观察窗：尚未关联分析，不补 0、不推算时长。")

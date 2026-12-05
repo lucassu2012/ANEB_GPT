@@ -18,7 +18,6 @@ import com.aneb.probe.ui.PairedComparisonFormat.ComparableRunInput
 import com.aneb.probe.ui.PairedComparisonFormat.PairedComparisonResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -152,8 +151,20 @@ class PairedComparisonShareCardTest {
             assertEquals(1080, bmp.width)
             assertEquals(1350, bmp.height)
             assertEquals(Bitmap.Config.ARGB_8888, bmp.config)
-            // Verify non-uniform pixel content (header/cards/text actually rendered)
-            assertNotEquals(bmp.getPixel(0, 0), bmp.getPixel(540, 250))
+            // The gap BETWEEN A and B and the outer corner both belong to the flat background.
+            // Sample the two actual card interiors, then verify label ink on each, so a blank
+            // canvas (or two empty rectangles) cannot pass.
+            assertEquals(0xff000000.toInt(), bmp.getPixel(0, 0))
+            assertEquals(0xff000000.toInt(), bmp.getPixel(540, 250))
+            for (left in listOf(72, 552)) {
+                assertEquals(0xff121212.toInt(), bmp.getPixel(left + 40, 200))
+                val hasLabel = (205..247).any { y ->
+                    (left + 24..left + 400 step 2).any { x ->
+                        android.graphics.Color.green(bmp.getPixel(x, y)) > 140
+                    }
+                }
+                assertTrue("Expected a visible A/B comparison label in the header at $left", hasLabel)
+            }
 
             val bytes = ByteArrayOutputStream().also { out ->
                 assertTrue(bmp.compress(Bitmap.CompressFormat.PNG, 100, out))

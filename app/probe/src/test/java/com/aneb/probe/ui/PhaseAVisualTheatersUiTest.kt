@@ -150,16 +150,18 @@ class PhaseAVisualTheatersUiTest {
             controller.setup()
             idleMain()
             val texts = collectTexts(composeView)
-            assertTrue("expected human-friendly concurrent load title: $texts", texts.any { it == "高负载并发" })
-            assertTrue("expected clear concurrent step preview: $texts", texts.any { it.contains("02 边下载边交互") })
-            assertTrue("expected explicit standalone header: $texts", texts.any { it.contains("独立专项实测（不随上方切换）") })
+            assertTrue("home categories must not be engine modes: $texts", texts.containsAll(listOf("AI 应用","短视频","实时语音")))
+            assertTrue("concurrent load must remain reachable under diagnostics: $texts",
+                texts.contains("网络诊断") && texts.any { it.contains("高负载并发") })
+            assertTrue("expected independent specialty route: $texts", texts.contains("独立专项"))
+            assertTrue("expected scope of the independent route: $texts", texts.any { it.contains("实时语音 · 抖音 / 豆包 · 多模态 · 直连测通") })
         } finally {
             controller.destroy()
         }
     }
 
     @Test
-    fun `TestingScreen renders top 22Hz telemetry deck and fixed-height authentic chat workspace`() {
+    fun `TestingScreen renders interval bars and current rate alongside the fixed chat workspace`() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java)
         val activity = controller.get()
         val telemetry = LiveTelemetry(
@@ -199,7 +201,8 @@ class PhaseAVisualTheatersUiTest {
             controller.setup()
             idleMain()
             val texts = collectTexts(composeView)
-            assertTrue("expected 22Hz telemetry console: $texts", texts.any { it.contains("22Hz TELEMETRY") })
+            assertTrue("expected SSE interval and its own rate trend: $texts",
+                texts.any { it.contains("柱：到达间隔（ms）") } && texts.any { it.contains("线：采样趋势 · 到达速率（ev/s）") })
             assertTrue("expected 250ms fast SSE rate: $texts", texts.any { it.contains("46.8") })
             assertTrue("expected authentic AI assistant header: $texts", texts.any { it.contains("AI 对话助手 · DeepThink-R1") })
             assertTrue("expected live stall badge: $texts", texts.any { it.contains("流式停顿 340 ms") })
@@ -211,7 +214,7 @@ class PhaseAVisualTheatersUiTest {
     }
 
     @Test
-    fun `VoiceScreen renders studio 32-band audio spectrum direction status and 400ms veto line`() {
+    fun `VoiceScreen shows actual chronological observations rather than an audio spectrum`() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java)
         val activity = controller.get()
         val sample = VoiceRunner.Sample(
@@ -270,8 +273,9 @@ class PhaseAVisualTheatersUiTest {
             controller.setup()
             idleMain()
             val texts = collectTexts(composeView)
-            assertTrue("expected studio spectrum HUD: $texts", texts.any { it.contains("LIVE · 25Hz SPECTRUM") })
-            assertTrue("expected frequency calibration scale: $texts", texts.any { it == "125Hz" } && texts.any { it == "8kHz" })
+            assertTrue("expected real peak and count: $texts", texts.any { it.contains("窗口峰值 52.0 ms") && it.contains("6 个样本") })
+            assertTrue("expected mixed frame timing source", texts.any { it.contains("含上行入队与下行到达间隔") })
+            assertFalse("frame observations are not acoustic data", texts.any { it.contains("SPECTRUM") || it == "125Hz" || it == "8kHz" })
             assertTrue("expected live direction label: $texts", texts.any { it.contains("第 4 轮 · AI 回复中") })
             assertTrue("expected real-time jitter readout: $texts", texts.any { it.contains("实时抖动 6.4 ms") })
             assertTrue("expected 400ms veto line legend: $texts", texts.any { it.contains("400ms") })
@@ -282,7 +286,7 @@ class PhaseAVisualTheatersUiTest {
     }
 
     @Test
-    fun `MultimodalTheaterScreen renders top 25Hz telemetry deck and fixed-height real drone workspace`() {
+    fun `MultimodalTheaterScreen renders measured telemetry and fixed-height real drone workspace`() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java)
         val activity = controller.get()
         var started = false
@@ -329,7 +333,7 @@ class PhaseAVisualTheatersUiTest {
             controller.setup()
             idleMain()
             val texts = collectTexts(composeView)
-            assertTrue("expected 25Hz live waveform deck: $texts", texts.any { it.contains("25Hz LIVE WAVEFORM") })
+            assertTrue("expected measured millisecond sample legend: $texts", texts.any { it.contains("阶段时长样本") })
             assertTrue("expected quick mode pill: $texts", texts.any { it.contains("快速三模态（~25s）") })
             assertTrue("expected real drone image task header: $texts", texts.any { it.contains("高清图片多模态分析") })
             assertTrue("expected real drone filename: $texts", texts.any { it.contains("SZBAY_MAVIC3_4K_0914.jpg") })
@@ -579,6 +583,8 @@ class PhaseAVisualTheatersUiTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w390dp-h844dp-mdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun `VideoStreamingEngine ABR state machine gates playback rebuffering auto-swipe presets and renders 12-clip Phase B theater`() {
         // 0) Verify 12-source shuffled catalog has unique clips and varies across seeds
         assertEquals(12, VideoFeedCatalog.allClips.size)
@@ -702,7 +708,9 @@ class PhaseAVisualTheatersUiTest {
             idleMain()
             val texts = collectTexts(composeView)
             assertTrue("expected Phase B video theater title: $texts", texts.any { it.contains("短视频流媒体实时压测") })
-            assertTrue("expected 20Hz video stream HUD: $texts", texts.any { it.contains("20Hz VIDEO STREAM TELEMETRY") })
+            assertTrue("expected actual RTT samples and actual speed samples: $texts",
+                texts.any { it.contains("负载 RTT（ms）") && it.contains("3 个样本") } &&
+                    texts.any { it.contains("下行吞吐（Mbps）") && it.contains("4 个样本") })
             assertTrue("expected active 1080P60 ABR pill: $texts", texts.any { it.contains("1080P 60fps 蓝光") })
             assertTrue("expected 12-clip feed counter 02/12: $texts", texts.any { it == "02/12" })
             assertTrue("expected live auto-swipe countdown pill: $texts", texts.any { it.contains("自动上滑 3.6s") })
@@ -711,6 +719,35 @@ class PhaseAVisualTheatersUiTest {
                 assertTrue("expected preset chip '$label': $texts", texts.any { it == label })
             }
             assertTrue("expected clip title from 12-clip catalog: $texts", texts.any { it.contains("重庆洪崖洞") })
+            System.getenv("ANEB_UI_PREVIEW_DIR")?.let { dir ->
+                composeView.measure(View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(844, View.MeasureSpec.EXACTLY))
+                composeView.layout(0, 0, 390, 844)
+                val frame = android.graphics.Bitmap.createBitmap(390, 844, android.graphics.Bitmap.Config.ARGB_8888)
+                try {
+                    composeView.draw(android.graphics.Canvas(frame))
+                    File(dir, "video-running-390-offline-fixture.png").outputStream().use {
+                        check(frame.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                } finally { frame.recycle() }
+                // Same production Composition and fixture, taller review viewport; no stitched pixels.
+                val fullHeight = 1680
+                composeView.measure(View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(fullHeight, View.MeasureSpec.EXACTLY))
+                composeView.layout(0, 0, 390, fullHeight)
+                val endOfPlot = collectSemanticsNodesDfs(composeView).single { n ->
+                    nodeTexts(n).any { it.contains("横向按各自采样顺序排列") }
+                }.boundsInRoot
+                assertTrue("the entire two-track plot must fit in the review viewport: $endOfPlot",
+                    endOfPlot.width > 0f && endOfPlot.height > 0f && endOfPlot.bottom <= fullHeight)
+                val full = android.graphics.Bitmap.createBitmap(390, fullHeight, android.graphics.Bitmap.Config.ARGB_8888)
+                try {
+                    composeView.draw(android.graphics.Canvas(full))
+                    File(dir, "video-chart-390-offline-fixture.png").outputStream().use {
+                        check(full.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                } finally { full.recycle() }
+            }
         } finally {
             controller.destroy()
         }

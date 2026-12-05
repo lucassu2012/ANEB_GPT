@@ -4,6 +4,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +38,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -44,13 +54,14 @@ import com.aneb.probe.engine.BasicSpeedPhase
 import com.aneb.probe.engine.BasicSpeedResult
 import com.aneb.probe.engine.BasicSpeedTelemetry
 import com.aneb.probe.data.BasicSpeedResultEntity
-import com.aneb.probe.ui.components.AnebGradientCard
+import com.aneb.probe.ui.components.AnebDetailSection
 import com.aneb.probe.ui.components.AnebMetric
 import com.aneb.probe.ui.components.AnebMetricTrio
 import com.aneb.probe.ui.components.AnebScoreRing
 import com.aneb.probe.ui.components.AnebSparkline
 import com.aneb.probe.ui.components.AnebWordmark
 import com.aneb.probe.ui.components.pressable
+import com.aneb.probe.ui.theme.AnebPalette
 import com.aneb.probe.ui.theme.AnebTheme
 import com.aneb.probe.ui.theme.LocalReducedMotion
 import java.util.Locale
@@ -70,15 +81,17 @@ fun BasicSpeedTestingScreen(
     }
     val colors = AnebTheme.colors
     val reducedMotion = LocalReducedMotion.current
-    val live = telemetry.currentMbps
-    val gaugeMax = speedometerCeiling(live ?: telemetry.phaseAverageMbps)
+    val isTransfer = telemetry.phase == BasicSpeedPhase.DOWNLOAD || telemetry.phase == BasicSpeedPhase.UPLOAD
+    val live = telemetry.currentMbps?.takeIf { isTransfer && it.isFinite() && it >= 0 }
+    val gaugeMax = speedometerCeiling(listOfNotNull(live, telemetry.phaseAverageMbps,
+        telemetry.historyMbps.filter { it.isFinite() }.maxOrNull()).maxOrNull())
     val target = live?.div(gaugeMax)?.toFloat()?.coerceIn(0f, 1f) ?: 0f
     val needle by animateFloatAsState(
         targetValue = target,
         animationSpec = if (reducedMotion) tween(0) else spring(dampingRatio = 0.66f, stiffness = 220f),
         label = "basic-speed-needle",
     )
-    val phaseColor = if (telemetry.phase == BasicSpeedPhase.UPLOAD) colors.brand2 else colors.brand
+    val phaseColor = if (telemetry.phase == BasicSpeedPhase.UPLOAD) AnebPalette.Brand.Upload else colors.brand
     val history = telemetry.historyMbps.map { (it / gaugeMax).toFloat().coerceIn(0f, 1f) }
 
     Column(
@@ -89,13 +102,7 @@ fun BasicSpeedTestingScreen(
             .padding(horizontal = 16.dp),
     ) {
         Box(Modifier.fillMaxWidth().height(52.dp)) {
-            Text(
-                "×",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Light,
-                color = colors.ink.copy(alpha = 0.78f),
-                modifier = Modifier.align(Alignment.CenterStart).pressable(onClick = onCancel).padding(6.dp),
-            )
+            LiveNavControl(LiveMark.Close, "取消测速", onCancel, Modifier.align(Alignment.CenterStart))
             AnebWordmark(Modifier.align(Alignment.Center))
         }
 
@@ -114,10 +121,11 @@ fun BasicSpeedTestingScreen(
         )
         BasicPhaseRow(telemetry.phase)
 
+        Box(Modifier.align(Alignment.CenterHorizontally).size(208.dp)) {
         AnebScoreRing(
             score = null,
             valueText = live?.let(::oneDecimal) ?: "—",
-            fraction = if (live != null) needle else telemetry.progress.toFloat(),
+            fraction = if (live != null) needle else 0f,
             accent = phaseColor,
             label = if (live != null) "Mbps" else phaseLabel(telemetry.phase),
             supporting = if (live != null) {
@@ -125,14 +133,47 @@ fun BasicSpeedTestingScreen(
             } else {
                 "正在${phaseLabel(telemetry.phase)}"
             },
-            modifier = Modifier.align(Alignment.CenterHorizontally).size(228.dp),
+            modifier = Modifier.matchParentSize(),
             needleFraction = live?.let { needle },
             speedometerLayout = true,
         )
+        val scaleColor = colors.muted
+        Canvas(Modifier.matchParentSize()) {
+            val r = size.minDimension / 2f
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = scaleColor.toArgb()
+                textSize = 10.sp.toPx()
+                textAlign = android.graphics.Paint.Align.CENTER
+            }
+            for (i in 0..20) {
+                val rad = Math.toRadians(135.0 + 270.0 * i / 20)
+                val axis = Offset(kotlin.math.cos(rad).toFloat(), kotlin.math.sin(rad).toFloat())
+                val major = i % 5 == 0
+                drawLine(scaleColor.copy(alpha = if (major) .85f else .45f),
+                    center + axis * (r - 9.dp.toPx()), center + axis * (r - (if (major) 16.dp else 12.dp).toPx()),
+                    strokeWidth = 1.dp.toPx())
+                if (major) {
+                    val pos = center + axis * (r - 30.dp.toPx())
+                    val value = gaugeMax * i / 20
+                    val label = if (value % 1 == 0.0) value.toInt().toString() else java.text.DecimalFormat("0.##").format(value)
+                    drawIntoCanvas { it.nativeCanvas.drawText(label, pos.x, pos.y - (paint.ascent() + paint.descent()) / 2, paint) }
+                }
+            }
+        }
+        }
 
+        // Separate layout regions: even at 0%/100%, the needle and pivot cannot cross the value.
+        Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(live?.let(::oneDecimal) ?: "—", fontSize = 36.sp, lineHeight = 42.sp,
+                fontWeight = FontWeight.Medium, color = colors.ink)
+            Text(if (live != null) "Mbps" else phaseLabel(telemetry.phase),
+                fontSize = 13.sp, color = phaseColor)
+            Text(if (live != null) "${phaseLabel(telemetry.phase)} · 1 秒实时窗口" else "正在${phaseLabel(telemetry.phase)}",
+                fontSize = 12.sp, color = colors.muted)
+        }
         Text(
-            "刻度上限 ${gaugeMax.toInt()} Mbps · 指针每 100 ms 刷新",
-            fontSize = 9.sp,
+            "表盘 0–${gaugeMax.toInt()} Mbps · 无速率样本时不显示指针",
+            fontSize = 11.sp,
             color = colors.faint,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp),
         )
@@ -147,9 +188,9 @@ fun BasicSpeedTestingScreen(
             Spacer(Modifier.height(12.dp))
         }
 
-        AnebGradientCard(Modifier.fillMaxWidth(), radius = 14.dp) {
+        AnebDetailSection(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) {
-                Text("真实测试节点", fontSize = 9.sp, color = colors.muted)
+                Text("真实测试节点", fontSize = 11.sp, color = colors.muted)
                 Text(nodeLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.ink)
             }
         }
@@ -194,7 +235,7 @@ private fun LiveBufferbloatOscilloscopeCard(
         else ->
             "正在汇总高负载并发结论：对比空闲基准与满载延迟膨胀 Δ"
     }
-    AnebGradientCard(Modifier.fillMaxWidth(), radius = 16.dp) {
+    AnebDetailSection(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -209,34 +250,29 @@ private fun LiveBufferbloatOscilloscopeCard(
                         color = colors.ink,
                     )
                     Text(
-                        "绿虚线=空闲基线 ${idlePingMs.oneOrDash()} ms · 实线=${if (phase == BasicSpeedPhase.UPLOAD) "上传" else "下载"}满载实时 RTT",
-                        fontSize = 9.sp,
+                        "虚线=空闲基线 ${idlePingMs.oneOrDash()} ms · 实线=${if (phase == BasicSpeedPhase.UPLOAD) "上传" else "下载"}满载实时 RTT",
+                        fontSize = 11.sp,
                         color = colors.muted,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
                 Text(
                     deltaBadge,
-                    fontSize = 9.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = statusColor,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(statusColor.copy(alpha = 0.14f))
-                        .border(1.dp, statusColor.copy(alpha = 0.35f), CircleShape)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
             Text(
                 phasePurpose,
-                fontSize = 9.5.sp,
+                fontSize = 11.sp,
                 lineHeight = 14.sp,
                 color = colors.ink,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0x66121A30))
-                    .border(1.dp, statusColor.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
+                    .background(colors.surface)
                     .padding(horizontal = 9.dp, vertical = 6.dp),
             )
             Box(
@@ -244,7 +280,7 @@ private fun LiveBufferbloatOscilloscopeCard(
                     .fillMaxWidth()
                     .height(70.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0x99070B17))
+                    .background(colors.background)
                     .border(1.dp, colors.hairline, RoundedCornerShape(10.dp))
                     .padding(horizontal = 8.dp, vertical = 6.dp),
             ) {
@@ -257,7 +293,7 @@ private fun LiveBufferbloatOscilloscopeCard(
                     if (idlePingMs != null && idlePingMs.isFinite()) {
                         val baseY = size.height * (1f - (idlePingMs / maxMs).toFloat().coerceIn(0f, 1f))
                         drawLine(
-                            color = colors.excellent.copy(alpha = 0.7f),
+                            color = colors.muted,
                             start = Offset(0f, baseY),
                             end = Offset(size.width, baseY),
                             strokeWidth = 1.2.dp.toPx(),
@@ -274,18 +310,18 @@ private fun LiveBufferbloatOscilloscopeCard(
                         }
                         drawPath(
                             path = path,
-                            color = statusColor,
+                            color = colors.brand,
                             style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
                         )
                     } else if (historyMs.size == 1) {
                         val y = size.height * (1f - (historyMs.first() / maxMs).toFloat().coerceIn(0.04f, 1f))
-                        drawCircle(statusColor, 3.dp.toPx(), Offset(size.width / 2f, y))
+                        drawCircle(colors.brand, 3.dp.toPx(), Offset(size.width / 2f, y))
                     }
                 }
                 if (historyMs.isEmpty()) {
                     Text(
                         "进入满载下载/上传阶段后实时绘制延迟膨胀轨迹",
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         color = colors.faint,
                         modifier = Modifier.align(Alignment.Center),
                     )
@@ -307,7 +343,7 @@ private fun BasicPhaseRow(phase: BasicSpeedPhase) {
     val labels = listOf("Ping", "下载", "上传", "结论")
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         labels.forEachIndexed { index, label ->
-            Text(label, fontSize = 9.sp, color = if (index == active) colors.brand else colors.faint)
+            Text(label, fontSize = 11.sp, color = if (index == active) colors.brand else colors.faint)
             if (index < labels.lastIndex) {
                 Box(
                     Modifier.weight(1f).padding(horizontal = 6.dp).height(1.dp)
@@ -329,130 +365,101 @@ fun BasicSpeedResultScreen(
         LoadedResponsivenessScreen(result, onBack)
         return
     }
-    val colors = AnebTheme.colors
+    val style = BasicResultStyle
     val conclusions = BasicSpeedConclusions.build(result)
-    Column(
-        modifier = Modifier.fillMaxSize().background(colors.background).verticalScroll(rememberScrollState()),
-    ) {
-        Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 14.dp)) {
-            Text("‹", fontSize = 30.sp, color = colors.ink, modifier = Modifier.align(Alignment.CenterStart).pressable(onClick = onBack).padding(6.dp))
-            AnebWordmark(Modifier.align(Alignment.Center))
-            Text("基础测速", fontSize = 10.sp, color = colors.brand, modifier = Modifier.align(Alignment.CenterEnd))
-        }
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            Text("网络基本能力", fontSize = 22.sp, fontWeight = FontWeight.Light, color = colors.ink)
-            Text("下载、上传、Ping、抖动与应用层请求失败", fontSize = 10.sp, color = colors.muted, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
-
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                BigMetric("↓", "下载", result.downloadMbps.oneOrDash(), "Mbps", colors.brand, Modifier.weight(1f))
-                BigMetric("↑", "上传", result.uploadMbps.oneOrDash(), "Mbps", colors.brand2, Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(10.dp))
-            AnebMetricTrio(
-                listOf(
-                    AnebMetric("Ping", result.pingMs.oneOrDash(), "ms"),
-                    AnebMetric("抖动", result.jitterMs.oneOrDash(), "ms"),
-                    AnebMetric("请求失败", result.requestLossRate.percentOrDash(), "%"),
-                ),
-            )
-            result.postLoadPingMs?.let {
-                Text("负载后 Ping ${oneDecimal(it)} ms", fontSize = 10.sp, color = colors.muted, modifier = Modifier.padding(top = 9.dp))
-            }
-
-            Text("测试结论", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.ink, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
-            conclusions.forEach { item ->
-                val accent = when (item.tone) {
-                    BasicSpeedConclusions.Tone.GOOD -> colors.excellent
-                    BasicSpeedConclusions.Tone.CAUTION -> colors.fair
-                    BasicSpeedConclusions.Tone.POOR -> colors.poor
-                    BasicSpeedConclusions.Tone.NEUTRAL -> colors.muted
-                }
-                AnebGradientCard(Modifier.fillMaxWidth().padding(bottom = 8.dp), radius = 14.dp) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(accent).padding(top = 3.dp))
-                        Spacer(Modifier.width(9.dp))
-                        Column {
-                            Text(item.title, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.ink)
-                            Text(item.body, fontSize = 10.sp, lineHeight = 15.sp, color = colors.muted, modifier = Modifier.padding(top = 3.dp))
-                        }
-                    }
-                }
-            }
-            val douyinVerdict = remember(result.downloadMbps, result.pingMs, result.requestLossRate) {
-                BusinessExperienceEvaluator.evaluateDouyin(result)
-            }
-            Text(
-                "抖音短视频体验评估（P40 Pro 实测拐点校准）",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.ink,
-                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
-            )
-            ExperienceVerdictCard(
-                verdict = douyinVerdict,
-                actionLabel = if (onOpenAppCompanion != null) "打开抖音 / 豆包对照实测 ›" else null,
-                onAction = onOpenAppCompanion,
-            )
-            val verdicts = remember(result.downloadMbps, result.uploadMbps, result.pingMs, result.jitterMs) {
-                AiScenarioAdvisor.advise(
-                    downMbps = result.downloadMbps,
-                    upMbps = result.uploadMbps,
-                    rttMs = result.pingMs,
-                    jitterMs = result.jitterMs,
-                )
-            }
-            Text(
-                "AI 场景适配（按基础测速实测 · 良级门限）",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.ink,
-                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
-            )
-            AnebGradientCard(Modifier.fillMaxWidth().padding(bottom = 8.dp), radius = 14.dp) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    verdicts.forEach { v ->
-                        val statusColor = when (v.suitable) {
-                            true -> colors.excellent
-                            false -> colors.poor
-                            null -> colors.neutral
-                        }
-                        val statusText = when (v.suitable) {
-                            true -> "✓ 适合"
-                            false -> "✗ 不适合"
-                            null -> "— 无法判定"
-                        }
-                        Column(Modifier.fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("${v.code} ${v.title}", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = colors.ink)
-                                Text(statusText, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = statusColor)
-                            }
-                            Text(v.requirement, fontSize = 9.5.sp, lineHeight = 14.sp, color = colors.faint, modifier = Modifier.padding(top = 2.dp))
-                        }
-                    }
-                }
-            }
-            Text(
-                "结论策略 ${BasicSpeedConclusions.POLICY_ID} · 测量范围仅限 ANEB 应用到当前节点",
-                fontSize = 9.sp,
-                lineHeight = 14.sp,
-                textAlign = TextAlign.Center,
-                color = colors.faint,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 24.dp),
-            )
-        }
+    val douyin = remember(result.downloadMbps, result.pingMs, result.requestLossRate) {
+        BusinessExperienceEvaluator.evaluateDouyin(result)
     }
-}
-
-@Composable
-private fun BigMetric(symbol: String, label: String, value: String, unit: String, accent: Color, modifier: Modifier = Modifier) {
-    val colors = AnebTheme.colors
-    AnebGradientCard(modifier, radius = 16.dp) {
-        Column(Modifier.padding(14.dp)) {
-            Text("$symbol  $label", fontSize = 10.sp, color = accent)
-            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 8.dp)) {
-                Text(value, fontSize = 28.sp, fontWeight = FontWeight.Light, color = colors.ink)
-                Spacer(Modifier.width(4.dp))
-                Text(unit, fontSize = 9.sp, color = colors.muted, modifier = Modifier.padding(bottom = 5.dp))
+    val scenarios = remember(result.downloadMbps, result.uploadMbps, result.pingMs, result.jitterMs) {
+        AiScenarioAdvisor.advise(result.downloadMbps, result.uploadMbps, result.pingMs, result.jitterMs)
+    }
+    Column(Modifier.fillMaxSize().background(style.background).verticalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 14.dp)) {
+            LiveNavControl(LiveMark.Back, "返回", onBack, Modifier.align(Alignment.CenterStart))
+            AnebWordmark(Modifier.align(Alignment.Center))
+            ResultText("基础测速", 12, 18, style.mint, modifier = Modifier.align(Alignment.CenterEnd))
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val narrow = maxWidth < 350.dp
+            Column(Modifier.padding(horizontal = if (narrow) 12.dp else 16.dp)) {
+                ResultText("网络基本能力", 25, 34, weight = FontWeight.Medium,
+                    modifier = Modifier.padding(top = 7.dp).semantics { heading() })
+                ResultText("下载、上传、Ping、抖动与应用层请求失败", 12, 19, style.secondary,
+                    modifier = Modifier.padding(top = 5.dp, bottom = 19.dp))
+                Row(Modifier.fillMaxWidth().background(style.panel, RoundedCornerShape(10.dp))
+                    .padding(top = 15.dp, bottom = 16.dp).resultSeparators(2)) {
+                    ResultSpeed("下载", result.downloadMbps.oneOrDash(), LiveMark.Download, style.mint, narrow, Modifier.weight(1f))
+                    ResultSpeed("上传", result.uploadMbps.oneOrDash(), LiveMark.Upload, style.upload, narrow, Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(9.dp))
+                Row(Modifier.fillMaxWidth().background(style.panel, RoundedCornerShape(8.dp))
+                    .padding(vertical = 12.dp).resultSeparators(3)) {
+                    ResultMini("Ping", result.pingMs.oneOrDash(), "ms", Modifier.weight(1f))
+                    ResultMini("抖动", result.jitterMs.oneOrDash(), "ms", Modifier.weight(1f))
+                    ResultMini("请求失败", result.requestLossRate.percentOrDash(), "%", Modifier.weight(1f))
+                }
+                result.postLoadPingMs?.let {
+                    ResultText("负载后 Ping ${oneDecimal(it)} ms", 12, 19, style.secondary, modifier = Modifier.padding(top = 9.dp))
+                }
+                ResultSectionTitle("测试结论", narrow)
+                conclusions.forEach { item ->
+                    val accent = when (item.tone) {
+                        BasicSpeedConclusions.Tone.GOOD -> style.good
+                        BasicSpeedConclusions.Tone.CAUTION -> style.caution
+                        BasicSpeedConclusions.Tone.POOR -> style.poor
+                        BasicSpeedConclusions.Tone.NEUTRAL -> style.missing
+                    }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                        Box(Modifier.padding(top = 8.dp).size(6.dp).background(accent, CircleShape))
+                        Spacer(Modifier.width(11.dp))
+                        Column {
+                            ResultText(item.title, 14, 21, weight = FontWeight.Medium)
+                            ResultText(item.body, 12, 19, style.secondary, modifier = Modifier.padding(top = 3.dp))
+                        }
+                    }
+                    ResultRule()
+                }
+                ResultSectionTitle("抖音短视频体验评估（P40 Pro 实测拐点校准）", narrow)
+                Column(Modifier.fillMaxWidth().background(style.panel, RoundedCornerShape(9.dp)).padding(14.dp)) {
+                    val badgeColor = when (douyin.tone) {
+                        BusinessExperienceEvaluator.Tone.EXCELLENT, BusinessExperienceEvaluator.Tone.GOOD -> style.good
+                        BusinessExperienceEvaluator.Tone.CAUTION -> style.caution
+                        BusinessExperienceEvaluator.Tone.POOR -> style.poor
+                        BusinessExperienceEvaluator.Tone.NEUTRAL -> style.missing
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ResultText(douyin.title, 16, 25, weight = FontWeight.Medium, modifier = Modifier.weight(1f).semantics { heading() })
+                        ResultText(douyin.badge, 12, 18, badgeColor, FontWeight.Medium)
+                    }
+                    ResultText(douyin.headline, 14, 22, modifier = Modifier.padding(top = 8.dp))
+                    ResultText(douyin.detail, 12, 19, style.secondary, modifier = Modifier.padding(top = 6.dp))
+                    Spacer(Modifier.height(6.dp))
+                    ResultRule()
+                    ResultText(douyin.calibrationBasis, 12, 19, style.secondary, modifier = Modifier.padding(top = 9.dp))
+                    if (onOpenAppCompanion != null) {
+                        Box(Modifier.fillMaxWidth().testTag("companion-run-${douyin.id}")
+                            .clickable(role = Role.Button, onClick = onOpenAppCompanion).heightIn(min = 48.dp),
+                            contentAlignment = Alignment.CenterStart) {
+                            ResultText("打开抖音 / 豆包对照实测", 13, 19, style.mint, FontWeight.Medium)
+                        }
+                    }
+                }
+                ResultSectionTitle("AI 场景适配（按基础测速实测 · 良级门限）", narrow)
+                Column(Modifier.fillMaxWidth().background(style.panel, RoundedCornerShape(9.dp)).padding(14.dp)) {
+                    scenarios.forEachIndexed { index, v ->
+                        if (index > 0) { Spacer(Modifier.height(10.dp)); ResultRule(); Spacer(Modifier.height(10.dp)) }
+                        val statusText = when (v.suitable) { true -> "适合"; false -> "不适合"; null -> "— 无法判定" }
+                        val statusColor = when (v.suitable) { true -> style.good; false -> style.poor; null -> style.missing }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ResultText("${v.code} ${v.title}", 14, 21, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                            ResultText(statusText, 12, 18, statusColor, FontWeight.Medium)
+                        }
+                        ResultText(v.requirement, 12, 19, style.secondary, modifier = Modifier.padding(top = 3.dp))
+                    }
+                }
+                Text("结论策略 ${BasicSpeedConclusions.POLICY_ID} · 测量范围仅限 ANEB 应用到当前节点",
+                    fontSize = 11.sp, lineHeight = 18.sp, textAlign = TextAlign.Center, color = style.missing,
+                    modifier = Modifier.fillMaxWidth().padding(top = 15.dp, bottom = 24.dp))
             }
         }
     }

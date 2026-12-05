@@ -3,7 +3,7 @@ package com.aneb.probe.ui
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,24 +12,30 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,12 +45,11 @@ import com.aneb.probe.data.TestRun
 import com.aneb.probe.data.VoiceResultEntity
 import com.aneb.probe.engine.AnebTestMode
 import com.aneb.probe.ui.components.AnebGlyph
-import com.aneb.probe.ui.components.AnebGradientCard
 import com.aneb.probe.ui.components.AnebIcon
 import com.aneb.probe.ui.components.AnebPageIntro
-import com.aneb.probe.ui.components.AnebSectionTitle
 import com.aneb.probe.ui.components.AnebTopBar
-import com.aneb.probe.ui.components.pressable
+import com.aneb.probe.ui.components.ClassicMark
+import com.aneb.probe.ui.components.ClassicNavIcon
 import com.aneb.probe.ui.theme.AnebColors
 import com.aneb.probe.ui.theme.AnebTheme
 
@@ -127,281 +132,159 @@ fun AppCompanionScreen(
         RealAppCompanionRegistry.targets.associate { it.id to RealAppCompanionRegistry.isInstalled(context, it.packageName) }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-    ) {
+    Column(Modifier.fillMaxSize().background(colors.background).padding(horizontal = 16.dp)) {
         AnebTopBar(showBack = true, onBack = onBack)
-        AnebPageIntro(
-            eyebrow = "APP EXPERIENCE LAB",
-            title = "抖音 / 豆包体验评估",
-            subtitle = "校准模型网络实测 + 一键拉起真实 App 人工对照（零无障碍权限）。",
-            modifier = Modifier.padding(top = 3.dp, bottom = 12.dp),
-        )
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+            AnebPageIntro(
+                title = "抖音 / 豆包体验评估",
+                subtitle = "根据 ANEB 测量推算体验，不代表已测第三方 App。",
+                modifier = Modifier.padding(top = 12.dp, bottom = 20.dp),
+            )
 
-        launchNotice?.let { note ->
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 10.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.brand.copy(alpha = 0.12f))
-                    .border(1.dp, colors.brand.copy(alpha = 0.32f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-            ) {
-                Text(note, fontSize = 11.sp, color = colors.ink)
+            if (onOpenVideoTheater != null) {
+                CompanionLine()
+                CompanionEntry(
+                    title = "短视频流媒体实时播放压测",
+                    subtitle = "12 路本地片源 · 自动滑屏、起播与卡顿",
+                    modifier = Modifier.testTag("companion-video"),
+                    glyph = AnebGlyph.Video,
+                    onClick = onOpenVideoTheater,
+                )
+                CompanionLine()
             }
-        }
 
-        if (onOpenVideoTheater != null) {
-            AnebGradientCard(Modifier.fillMaxWidth(), radius = 18.dp) {
-                Column(Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            AnebIcon(glyph = AnebGlyph.Video, tint = colors.brand, size = 18.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Column {
-                                Text("短视频流媒体实时播放压测", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
-                                Text(
-                                    "12 路 H.264 片源轮播 · 1s~30s 自动滑屏 · 实时 ABR/首帧/卡顿",
-                                    fontSize = 9.5.sp,
-                                    color = colors.muted,
-                                    modifier = Modifier.padding(top = 2.dp),
-                                )
-                            }
+            CompanionSection("网络体验评估")
+            ExperienceVerdictCard(
+                verdict = douyinVerdict,
+                actionLabel = if (running) "已有测试运行中" else "立即测短视频网络",
+                actionEnabled = !running, onAction = { onRunTestMode(AnebTestMode.NETWORK_BASIC) },
+                allowBasisDisclosure = true,
+            )
+            CompanionLine()
+            ExperienceVerdictCard(
+                verdict = doubaoChatVerdict,
+                actionLabel = if (running) "已有测试运行中" else "立即测 AI 对话流",
+                actionEnabled = !running, onAction = { onRunTestMode(AnebTestMode.TOKEN_EXPERIENCE) },
+                allowBasisDisclosure = true,
+            )
+            CompanionLine()
+            ExperienceVerdictCard(
+                verdict = voiceVerdict, actionLabel = "进入实时语音测速（Profile 4）", onAction = onOpenVoice,
+                allowBasisDisclosure = true,
+            )
+            CompanionLine()
+            CompanionEntry("主流 AI 服务直连可达性（REACH）", "测量豆包、DeepSeek、Kimi、千问等服务的连接握手时延",
+                glyph = AnebGlyph.Pulse, onClick = onOpenReachBoard)
+            CompanionLine()
+
+            CompanionSection("打开 App 人工对照")
+            RealAppCompanionRegistry.targets.forEach { target ->
+                val installed = installedMap[target.id] == true
+                CompanionEntry(target.displayName, target.guideText,
+                    status = if (installed) "已安装" else "未检测到", enabled = installed,
+                    clickLabel = "打开${target.displayName}人工对照", onClick = {
+                        launchNotice = if (RealAppCompanionRegistry.launch(context, target.packageName)) {
+                            "已打开 ${target.displayName}，返回 ANEB 后可记录体验。"
+                        } else {
+                            "未能打开 ${target.displayName}，请检查应用是否已启用。"
                         }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(colors.brand.copy(alpha = 0.16f))
-                            .border(1.dp, colors.brand.copy(alpha = 0.50f), RoundedCornerShape(11.dp))
-                            .pressable(onClick = onOpenVideoTheater)
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "进入短视频流媒体实时剧场 ›",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.brand,
-                        )
-                    }
-                }
+                    })
+                CompanionLine()
             }
-            Spacer(Modifier.height(14.dp))
-        }
-
-        AnebSectionTitle("校准网络体验评估", Modifier.padding(start = 4.dp, bottom = 8.dp))
-
-        ExperienceVerdictCard(
-            verdict = douyinVerdict,
-            actionLabel = if (running) "已有测试运行中" else "立即测短视频网络",
-            actionEnabled = !running,
-            onAction = { onRunTestMode(AnebTestMode.NETWORK_BASIC) },
-        )
-        Spacer(Modifier.height(9.dp))
-
-        ExperienceVerdictCard(
-            verdict = doubaoChatVerdict,
-            actionLabel = if (running) "已有测试运行中" else "立即测 AI 对话流",
-            actionEnabled = !running,
-            onAction = { onRunTestMode(AnebTestMode.TOKEN_EXPERIENCE) },
-        )
-        Spacer(Modifier.height(9.dp))
-
-        ExperienceVerdictCard(
-            verdict = voiceVerdict,
-            actionLabel = "进入实时语音测速（Profile 4）",
-            actionEnabled = true,
-            onAction = onOpenVoice,
-        )
-
-        Spacer(Modifier.height(10.dp))
-        AnebGradientCard(Modifier.fillMaxWidth(), radius = 16.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pressable(onClick = onOpenReachBoard)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("主流 AI 服务直连可达性（REACH）", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
-                    Text("一键实测豆包、DeepSeek、Kimi、通义千问等连接握手时延", fontSize = 10.sp, color = colors.muted, modifier = Modifier.padding(top = 2.dp))
-                }
-                Text("测通 ›", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.brand)
+            launchNotice?.let { note ->
+                Text(note, Modifier.padding(vertical = 9.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    fontSize = 13.sp, lineHeight = 19.sp, color = colors.ink)
             }
+            CompanionEntry("人工实测留证与对比记录", "记录真实 App 观感、附上录屏并导出离线报告",
+                glyph = AnebGlyph.Document, onClick = onOpenResearchRecords)
+            CompanionLine()
+            Text("${BusinessExperienceEvaluator.CALIBRATION_CLAIM_SCOPE} 本机不申请无障碍权限，不在后台操作第三方 App。",
+                Modifier.padding(top = 16.dp, bottom = 30.dp), fontSize = 12.sp, lineHeight = 18.sp, color = colors.muted)
         }
-
-        AnebSectionTitle("一键拉起真实 App 人工对照", Modifier.padding(top = 18.dp, start = 4.dp, bottom = 8.dp))
-        AnebGradientCard(Modifier.fillMaxWidth(), radius = 18.dp) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                RealAppCompanionRegistry.targets.forEachIndexed { idx, target ->
-                    val installed = installedMap[target.id] == true
-                    if (idx > 0) {
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(target.displayName, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
-                                Text(
-                                    if (installed) "已安装" else "未检测到",
-                                    fontSize = 9.sp,
-                                    color = if (installed) colors.excellent else colors.faint,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(if (installed) colors.excellent.copy(alpha = 0.14f) else Color(0x14FFFFFF))
-                                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                                )
-                            }
-                            Text(
-                                target.guideText,
-                                fontSize = 10.sp,
-                                lineHeight = 14.5.sp,
-                                color = colors.muted,
-                                modifier = Modifier.padding(top = 4.dp, end = 8.dp),
-                            )
-                        }
-                        Text(
-                            if (installed) "打开实测" else "未安装",
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (installed) colors.brand else colors.faint,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .border(
-                                    1.dp,
-                                    if (installed) colors.brand.copy(alpha = 0.45f) else colors.hairline,
-                                    CircleShape,
-                                )
-                                .pressable(enabled = installed, onClick = {
-                                    val ok = RealAppCompanionRegistry.launch(context, target.packageName)
-                                    launchNotice = if (ok) {
-                                        "已拉起 ${target.displayName}，实测完成后可切回 ANEB 对照或留证。"
-                                    } else {
-                                        "未能拉起 ${target.displayName}（系统限制或应用未启用）。"
-                                    }
-                                })
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        AnebGradientCard(Modifier.fillMaxWidth(), radius = 16.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pressable(onClick = onOpenResearchRecords)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("人工实测留证与对比记录", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
-                    Text("录入真实抖音/豆包观感与录屏附件，导出离线对照报告", fontSize = 10.sp, color = colors.muted, modifier = Modifier.padding(top = 2.dp))
-                }
-                Text("进入 ›", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.brand)
-            }
-        }
-
-        Text(
-            "安全与口径说明：${BusinessExperienceEvaluator.CALIBRATION_CLAIM_SCOPE} 独立手机版不申请无障碍权限，不静默操控第三方商业 App。",
-            fontSize = 9.5.sp,
-            lineHeight = 14.sp,
-            color = colors.faint,
-            modifier = Modifier.padding(top = 14.dp, bottom = 28.dp, start = 4.dp, end = 4.dp),
-        )
     }
 }
 
+@Composable
+private fun CompanionLine() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(AnebTheme.colors.hairline))
+}
+
+@Composable
+private fun CompanionSection(title: String) {
+    Text(title, Modifier.padding(top = 24.dp, bottom = 6.dp).semantics { heading() },
+        fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = AnebTheme.colors.muted)
+}
+
+@Composable
+private fun CompanionEntry(
+    title: String, subtitle: String, modifier: Modifier = Modifier, glyph: AnebGlyph? = null,
+    status: String? = null, enabled: Boolean = true, clickLabel: String? = null, onClick: () -> Unit,
+) {
+    val colors = AnebTheme.colors
+    Row(modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClickLabel = clickLabel, onClick = onClick)
+        .heightIn(min = 56.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (glyph != null) {
+            AnebIcon(glyph = glyph, tint = colors.brand, size = 19.dp)
+            Spacer(Modifier.width(11.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = colors.ink)
+            Text(subtitle, Modifier.padding(top = 2.dp), fontSize = 12.sp, lineHeight = 18.sp, color = colors.muted)
+        }
+        if (status != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(status, fontSize = 12.sp, lineHeight = 18.sp, color = colors.muted)
+        }
+        if (enabled) {
+            Spacer(Modifier.width(8.dp))
+            ClassicNavIcon(ClassicMark.Next, colors.muted, 15.dp)
+        }
+    }
+}
+
+/** Common result typography. Only the companion overview collapses the calibration footnote by default. */
 @Composable
 internal fun ExperienceVerdictCard(
     verdict: BusinessExperienceEvaluator.Verdict,
     actionLabel: String? = null,
     actionEnabled: Boolean = true,
     onAction: (() -> Unit)? = null,
+    allowBasisDisclosure: Boolean = false,
 ) {
     val colors = AnebTheme.colors
     val accent = verdictToneColor(verdict.tone, colors)
-    AnebGradientCard(Modifier.fillMaxWidth(), radius = 18.dp) {
-        Column(Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
-                    Spacer(Modifier.width(8.dp))
-                    Text(verdict.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
+    var basisOpen by rememberSaveable(verdict.id) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(verdict.title, Modifier.weight(1f).semantics { heading() }, fontSize = 16.sp, lineHeight = 22.sp,
+                fontWeight = FontWeight.Medium, color = colors.ink)
+            Text(verdict.badge, fontSize = 12.sp, lineHeight = 18.sp, color = accent)
+        }
+        Text(verdict.headline, Modifier.padding(top = 5.dp), fontSize = 14.sp, lineHeight = 21.sp, color = colors.ink)
+        Text(verdict.detail, Modifier.padding(top = 3.dp), fontSize = 12.sp, lineHeight = 19.sp, color = colors.muted)
+        if (!allowBasisDisclosure || basisOpen) {
+            Text(verdict.calibrationBasis, Modifier.padding(top = 6.dp), fontSize = 12.sp, lineHeight = 18.sp, color = colors.muted)
+        }
+        if (actionLabel != null && onAction != null || allowBasisDisclosure) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (actionLabel != null && onAction != null) {
+                    Box(Modifier.weight(1f).testTag("companion-run-${verdict.id}")
+                        .clickable(enabled = actionEnabled, role = Role.Button, onClick = onAction)
+                        .heightIn(min = 48.dp).padding(end = 8.dp), contentAlignment = Alignment.CenterStart) {
+                        Text(actionLabel, fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium,
+                            color = if (actionEnabled) colors.brand else colors.muted)
+                    }
                 }
-                Text(
-                    verdict.badge,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = accent,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.14f))
-                        .border(1.dp, accent.copy(alpha = 0.32f), CircleShape)
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
-                )
-            }
-            Text(
-                verdict.headline,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = colors.ink,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            Text(
-                verdict.detail,
-                fontSize = 10.5.sp,
-                lineHeight = 15.5.sp,
-                color = colors.muted,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            Text(
-                verdict.calibrationBasis,
-                fontSize = 9.sp,
-                lineHeight = 13.sp,
-                color = colors.faint,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            if (actionLabel != null && onAction != null) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    actionLabel,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (actionEnabled) colors.brand else colors.faint,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (actionEnabled) colors.brand.copy(alpha = 0.10f) else Color.Transparent)
-                        .border(
-                            1.dp,
-                            if (actionEnabled) colors.brand.copy(alpha = 0.42f) else colors.hairline,
-                            CircleShape,
-                        )
-                        .pressable(enabled = actionEnabled, onClick = onAction)
-                        .padding(horizontal = 13.dp, vertical = 6.dp),
-                )
+                if (allowBasisDisclosure) {
+                    val description = if (basisOpen) "已展开" else "已折叠"
+                    Row(Modifier.testTag("companion-basis-${verdict.id}").semantics { stateDescription = description }
+                        .clickable(role = Role.Button, onClickLabel = "切换${verdict.title}的校准依据") { basisOpen = !basisOpen }
+                        .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("校准依据", fontSize = 12.sp, lineHeight = 18.sp, color = colors.muted)
+                        Spacer(Modifier.width(4.dp))
+                        Box(Modifier.rotate(if (basisOpen) -90f else 90f)) { ClassicNavIcon(ClassicMark.Next, colors.muted, 13.dp) }
+                    }
+                }
             }
         }
     }

@@ -1,5 +1,8 @@
 package com.aneb.probe.ui
 
+import com.aneb.probe.ui.components.ClassicMark
+import com.aneb.probe.ui.components.ClassicNavIcon
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +59,6 @@ internal fun ServerScreen(
     ) {
         AnebTopBar(showBack = true, onBack = onBack)
         AnebPageIntro(
-            eyebrow = "TEST SERVER",
             title = "选择测试节点",
             subtitle = "优先使用低延迟节点，结果更接近真实 AI 使用体验。",
             modifier = Modifier.padding(top = 3.dp),
@@ -71,9 +73,9 @@ internal fun ServerScreen(
             }
             Column(Modifier.weight(1f).padding(start = 9.dp)) {
                 Text("自动选择最优", fontSize = 12.sp, color = colors.ink)
-                Text("每次测试前刷新可达性", fontSize = 10.sp, color = colors.muted)
+                Text("每次测试前刷新可达性", fontSize = 11.sp, color = colors.muted)
             }
-            Text(if (selected) "已启用" else "选择 E-01", fontSize = 10.sp, color = colors.brand, modifier = Modifier.pressable(onClick = onSelectE01))
+            Text(if (selected) "已启用" else "选择 E-01", fontSize = 11.sp, color = colors.brand, modifier = Modifier.pressable(onClick = onSelectE01))
         }
 
         AnebSectionTitle(
@@ -86,7 +88,7 @@ internal fun ServerScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(17.dp))
-                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(0xD6191F3A), androidx.compose.ui.graphics.Color(0xDB0B0F21))))
+                .background(colors.surface)
                 .border(1.dp, colors.hairline, RoundedCornerShape(17.dp)),
         ) {
             NodeDesignRow(
@@ -127,7 +129,7 @@ internal fun ServerScreen(
         Text(
             "V1 当前只有 1 个已部署并留有测量证据的国内节点；未上线节点不会显示为可选项。" +
                 "AQS 只代表终端到所选节点的应用层路径。",
-            fontSize = 10.5.sp,
+            fontSize = 11.sp,
             color = colors.faint,
             modifier = Modifier.padding(top = 16.dp, bottom = 84.dp),
         )
@@ -156,11 +158,11 @@ private fun NodeDesignRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(20.dp).border(1.dp, if (selected) colors.brand else colors.hairline, CircleShape), contentAlignment = Alignment.Center) {
-            if (selected) Text("✓", fontSize = 10.sp, color = colors.brand)
+            if (selected) ClassicNavIcon(ClassicMark.Check, colors.brand, 14.dp)
         }
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text(title, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.ink)
-            Text(subtitle, fontSize = 10.sp, color = colors.muted, modifier = Modifier.padding(top = 2.dp))
+            Text(subtitle, fontSize = 11.sp, color = colors.muted, modifier = Modifier.padding(top = 2.dp))
         }
         Text(
             reach?.elapsedMs?.let { "$it ms" } ?: "—",

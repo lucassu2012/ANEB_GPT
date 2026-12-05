@@ -47,7 +47,7 @@ import com.aneb.probe.apiprobe.LlmProvider
 import com.aneb.probe.apiprobe.ProviderPreset
 import com.aneb.probe.apiprobe.toLlmProvider
 import com.aneb.probe.data.ApiProbeResultEntity
-import com.aneb.probe.ui.components.AnebGradientCard
+import com.aneb.probe.ui.components.AnebDetailSection
 import com.aneb.probe.ui.components.AnebPageIntro
 import com.aneb.probe.ui.components.AnebSectionTitle
 import com.aneb.probe.ui.components.AnebSparkline
@@ -107,7 +107,6 @@ fun ApiProbeScreen(
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             AnebPageIntro(
-                eyebrow = "ENDPOINT MONITOR",
                 title = "API 探针",
                 modifier = Modifier.weight(1f),
             )
@@ -120,7 +119,7 @@ fun ApiProbeScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(5.dp).clip(CircleShape).background(colors.excellent))
-                Text("实时", fontSize = 9.sp, color = colors.excellent, modifier = Modifier.padding(start = 5.dp))
+                Text("实时", fontSize = 11.sp, color = colors.excellent, modifier = Modifier.padding(start = 5.dp))
             }
         }
 
@@ -186,11 +185,11 @@ fun ApiProbeScreen(
             if (logs.isNotEmpty()) {
                 item { AnebSectionTitle("运行日志", Modifier.padding(top = 14.dp, start = 4.dp, bottom = 6.dp)) }
                 items(count = logs.size.coerceAtMost(12), key = { 1_000_000 + it }) { index ->
-                    Text(logs[index], fontFamily = FontFamily.Monospace, fontSize = 9.sp, color = colors.faint)
+                    Text(logs[index], fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = colors.faint)
                 }
             }
             exportStatus?.let { status ->
-                item { Text(status, fontFamily = FontFamily.Monospace, fontSize = 9.sp, color = colors.faint, modifier = Modifier.padding(top = 6.dp)) }
+                item { Text(status, fontSize = 11.sp, color = colors.faint, modifier = Modifier.padding(top = 6.dp)) }
             }
         }
     }
@@ -240,7 +239,7 @@ private fun ProbeSummary(
                 Text(if (running) "…" else "GO", fontSize = 27.sp, fontWeight = FontWeight(560), color = colors.ink)
                 Text(
                     when { running -> "探测中"; !hasKey -> "先配置 key"; else -> "开始探测" },
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     color = colors.muted,
                     modifier = Modifier.padding(top = 6.dp),
                 )
@@ -263,7 +262,7 @@ private fun ProbeKpi(value: String, label: String, modifier: Modifier = Modifier
     val colors = AnebTheme.colors
     Column(modifier) {
         Text(value, style = AnebType.StatValue, fontSize = 20.sp, fontWeight = FontWeight(520), color = colors.ink)
-        Text(label, fontSize = 10.sp, color = colors.muted, modifier = Modifier.padding(top = 2.dp))
+        Text(label, fontSize = 11.sp, color = colors.muted, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -288,7 +287,7 @@ private fun ProbeConfiguration(
     onOpenReachBoard: () -> Unit,
 ) {
     val colors = AnebTheme.colors
-    AnebGradientCard(Modifier.fillMaxWidth()) {
+    AnebDetailSection(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Text("探针配置", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.ink)
             Row(
@@ -299,8 +298,8 @@ private fun ProbeConfiguration(
                     val selected = preset.id == selectedPresetId ||
                         (provider == preset.toLlmProvider() && baseUrl == preset.baseUrl && model == preset.defaultModel)
                     Text(
-                        (if (preset.verified) "✓ " else "△ ") + preset.displayName,
-                        fontSize = 10.sp,
+                        preset.displayName + if (preset.verified) " · 已核验" else " · 待核验",
+                        fontSize = 11.sp,
                         color = if (selected) colors.brand else colors.muted,
                         modifier = Modifier
                             .clip(CircleShape)
@@ -340,7 +339,7 @@ private fun ProbeConfiguration(
                 modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
             )
             if (!keyStoreEncrypted) {
-                Text("Keystore 当前不可用；ANEB 已禁止保存 API key，可继续使用免 key 可达性探测。", fontSize = 9.sp, color = colors.poor, modifier = Modifier.padding(top = 5.dp))
+                Text("Keystore 当前不可用；ANEB 已禁止保存 API key，可继续使用免 key 可达性探测。", fontSize = 11.sp, color = colors.poor, modifier = Modifier.padding(top = 5.dp))
             }
             Row(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 IosFilledButton("保存配置", onSaveConfig, Modifier.weight(1f), enabled = !running)
@@ -368,17 +367,17 @@ private fun ProbeTextField(value: String, onChange: (String) -> Unit, label: Str
 @Composable
 private fun EmptyProbeCard(provider: LlmProvider, baseUrl: String, hasKey: Boolean) {
     val colors = AnebTheme.colors
-    AnebGradientCard(Modifier.fillMaxWidth()) {
+    AnebDetailSection(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(28.dp).border(1.dp, colors.muted.copy(alpha = 0.5f), CircleShape), contentAlignment = Alignment.Center) {
-                Text(provider.id.take(2).uppercase(), fontSize = 8.sp, color = colors.muted)
+                Text(provider.id.take(2).uppercase(), fontSize = 11.sp, color = colors.muted)
             }
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Text(provider.id, fontSize = 12.sp, color = colors.ink)
-                Text(baseUrl, fontSize = 9.sp, color = colors.muted, maxLines = 1)
+                Text(baseUrl, fontSize = 11.sp, color = colors.muted, maxLines = 1)
             }
-            Text(if (hasKey) "待探测" else "未配置", fontSize = 10.sp, color = if (hasKey) colors.fair else colors.muted)
+            Text(if (hasKey) "待探测" else "未配置", fontSize = 11.sp, color = if (hasKey) colors.fair else colors.muted)
         }
     }
 }
@@ -388,21 +387,21 @@ private fun EndpointResultCard(r: ApiProbeResultEntity, modifier: Modifier = Mod
     val colors = AnebTheme.colors
     val error = r.error != null
     val accent = if (error) colors.poor else colors.excellent
-    AnebGradientCard(modifier.fillMaxWidth(), radius = 14.dp) {
+    AnebDetailSection(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(28.dp).border(1.dp, accent.copy(alpha = 0.45f), CircleShape), contentAlignment = Alignment.Center) {
-                Text(r.provider.take(2).uppercase(), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = accent)
+                Text(r.provider.take(2).uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accent)
             }
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Text("${r.provider} · ${r.model}", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.ink, maxLines = 1)
-                Text("HTTP ${r.httpCode ?: "—"} · ${r.totalMs?.let { "${it.roundToInt()} ms" } ?: "耗时缺失"}", fontSize = 9.sp, color = colors.muted)
+                Text("HTTP ${r.httpCode ?: "—"} · ${r.totalMs?.let { "${it.roundToInt()} ms" } ?: "耗时缺失"}", fontSize = 11.sp, color = colors.muted)
             }
             val samples = listOfNotNull(r.ttftMs, r.itlMedianMs, r.itlP95Ms).map { (1f - (it / 2_000.0).coerceIn(0.0, 1.0)).toFloat() }
             AnebSparkline(samples, accent, Modifier.width(56.dp).height(24.dp))
             Column(Modifier.width(48.dp), horizontalAlignment = Alignment.End) {
-                Text(r.ttftMs?.let { "${it.roundToInt()} ms" } ?: "—", fontSize = 10.sp, color = accent)
-                Text(if (error) "异常" else "正常", fontSize = 9.sp, color = accent)
+                Text(r.ttftMs?.let { "${it.roundToInt()} ms" } ?: "—", fontSize = 11.sp, color = accent)
+                Text(if (error) "异常" else "正常", fontSize = 11.sp, color = accent)
             }
         }
     }

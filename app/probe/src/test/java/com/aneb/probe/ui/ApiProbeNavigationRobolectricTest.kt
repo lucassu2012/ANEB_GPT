@@ -207,12 +207,14 @@ class ApiProbeNavigationRobolectricTest {
         assertTrue(clickNodeWithText(composeView, "API 探针"))
         idleMain()
         val probeTexts = collectTexts(composeView)
-        assertTrue(probeTexts.contains("ENDPOINT MONITOR"))
-        assertTrue(probeTexts.contains("‹"))
+        assertTrue(probeTexts.containsAll(listOf("API 探针", "实时")))
+        val back = collectSemanticsNodesDfs(composeView).single { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("返回") == true
+        }
         assertFalse(probeTexts.contains("测试"))
 
-        // 3. Top-bar ‹ returns to 设置 with bottom bar restored
-        assertTrue(clickNodeWithText(composeView, "‹"))
+        // 3. The accessible back button returns to 设置 with bottom bar restored.
+        assertTrue(clickNode(back))
         idleMain()
         var backTexts = collectTexts(composeView)
         assertTrue(backTexts.contains("自定义服务器地址"))
@@ -221,7 +223,7 @@ class ApiProbeNavigationRobolectricTest {
         // 4. Re-enter API 探针 and press system back -> BackHandler returns cleanly without finishing Activity
         assertTrue(clickNodeWithText(composeView, "API 探针"))
         idleMain()
-        assertTrue(collectTexts(composeView).contains("ENDPOINT MONITOR"))
+        assertTrue(collectTexts(composeView).containsAll(listOf("API 探针", "实时")))
 
         activity.onBackPressedDispatcher.onBackPressed()
         idleMain()
@@ -268,6 +270,10 @@ class ApiProbeNavigationRobolectricTest {
         val match = collectSemanticsNodesDfs(root).firstOrNull { node ->
             nodeTexts(node).any { it == text }
         } ?: return false
+        return clickNode(match)
+    }
+
+    private fun clickNode(match: SemanticsNode): Boolean {
         var current: SemanticsNode? = match
         while (current != null) {
             val action = current.config.getOrNull(SemanticsActions.OnClick)?.action

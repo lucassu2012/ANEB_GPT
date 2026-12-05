@@ -51,7 +51,6 @@ fun SharePreviewScreen(
     ) {
         AnebTopBar(showBack = true, onBack = onBack)
         AnebPageIntro(
-            eyebrow = "SHARE CARD",
             title = "分享成绩",
             subtitle = "生成一张不包含精确位置和设备标识的成绩卡。",
             modifier = Modifier.padding(top = 3.dp, bottom = 14.dp),
@@ -60,7 +59,7 @@ fun SharePreviewScreen(
         SharePreviewCard(model)
         Text(
             "成绩卡不会显示精确定位、密钥、服务器地址或设备标识。",
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             lineHeight = 15.sp,
             textAlign = TextAlign.Center,
             color = colors.faint,
@@ -86,24 +85,22 @@ private fun SharePreviewCard(model: ShareCard.Model) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
             .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF121A32), Color(0xFF080B18)),
-                ),
+                colors.surface,
             )
-            .border(1.dp, colors.excellent.copy(alpha = 0.22f), RoundedCornerShape(24.dp))
+            .border(1.dp, colors.hairline, RoundedCornerShape(24.dp))
             .padding(20.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("ANEB PROBE", fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, color = colors.muted)
             Spacer(Modifier.weight(1f))
-            Text("AI NETWORK EXPERIENCE", fontSize = 9.sp, letterSpacing = 1.0.sp, color = colors.faint)
+            Text("AI NETWORK EXPERIENCE", fontSize = 11.sp, letterSpacing = 1.0.sp, color = colors.faint)
         }
 
         Text(
             model.score?.toString() ?: "—",
             style = AnebType.DisplayScore,
             fontSize = 74.sp,
-            fontWeight = FontWeight(520),
+            fontWeight = FontWeight.Light,
             color = accent,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 34.dp),
         )
@@ -116,7 +113,7 @@ private fun SharePreviewCard(model: ShareCard.Model) {
         )
         Text(
             model.networkLine,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             color = colors.muted,
             maxLines = 1,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp),
@@ -137,21 +134,21 @@ private fun SharePreviewCard(model: ShareCard.Model) {
                 if (index > 0) Box(Modifier.width(1.dp).height(38.dp).background(colors.hairline))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(tile.value, style = AnebType.StatValue, fontSize = 15.sp, color = Color(tile.colorArgb))
-                    Text(tile.label, fontSize = 9.sp, color = colors.muted, modifier = Modifier.padding(top = 3.dp))
+                    Text(tile.label, fontSize = 11.sp, color = colors.muted, modifier = Modifier.padding(top = 3.dp))
                 }
             }
         }
 
         Row(Modifier.fillMaxWidth().padding(top = 15.dp), verticalAlignment = Alignment.Bottom) {
             Column {
-                Text("由 ANEB Probe 在本机生成", fontSize = 9.sp, color = colors.faint)
-                Text("应用层路径体验 · 非运营商全网评级", fontSize = 9.sp, color = colors.faint, modifier = Modifier.padding(top = 2.dp))
+                Text("由 ANEB Probe 在本机生成", fontSize = 11.sp, color = colors.faint)
+                Text("应用层路径体验 · 非运营商全网评级", fontSize = 11.sp, color = colors.faint, modifier = Modifier.padding(top = 2.dp))
             }
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier.width(38.dp).height(38.dp).border(1.dp, colors.hairline, RoundedCornerShape(7.dp)),
                 contentAlignment = Alignment.Center,
-            ) { Text("AN", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.muted) }
+            ) { Text("AN", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.muted) }
         }
     }
 }
@@ -163,12 +160,12 @@ private fun ShareAction(text: String, primary: Boolean, onClick: () -> Unit, mod
         modifier
             .height(45.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(if (primary) Color(0xFF071118) else Color.Transparent)
-            .border(1.dp, if (primary) colors.excellent.copy(alpha = 0.48f) else colors.hairline, RoundedCornerShape(999.dp))
+            .background(if (primary) colors.surface else Color.Transparent)
+            .border(1.dp, if (primary) colors.brand.copy(alpha = 0.48f) else colors.hairline, RoundedCornerShape(999.dp))
             .pressable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, fontSize = 11.sp, fontWeight = FontWeight(580), color = if (primary) colors.excellent else colors.ink.copy(alpha = 0.78f))
+        Text(text, fontSize = 11.sp, fontWeight = FontWeight(580), color = if (primary) colors.brand else colors.ink.copy(alpha = 0.78f))
     }
 }
 
