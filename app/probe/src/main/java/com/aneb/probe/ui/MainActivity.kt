@@ -1298,6 +1298,7 @@ class MainActivity : ComponentActivity() {
                                         ottController.clearFinished()
                                         screen = Screen.Home
                                     },
+                                    onOpenApiKeySetup = { screen = Screen.ApiProbe },
                                     onOpenResultDetail = { id -> screen = Screen.OttResult(id, fromHistory = false) },
                                 )
                                 is Screen.OttCheckup -> OttCheckupScreen(
@@ -1324,6 +1325,7 @@ class MainActivity : ComponentActivity() {
                                 )
                                 is Screen.OttResult -> OttResultRoute(
                                     resultId = s.resultId,
+                                    onOpenApiKeySetup = { screen = Screen.ApiProbe },
                                     onBack = {
                                         screen = when {
                                             s.fromHistory -> Screen.OttHistory
@@ -1820,6 +1822,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun OttResultRoute(
         resultId: String,
+        onOpenApiKeySetup: () -> Unit,
         onBack: () -> Unit,
     ) {
         val loaded by produceState<OttScenarioResult?>(initialValue = null, resultId) {
@@ -1833,6 +1836,7 @@ class MainActivity : ComponentActivity() {
                 result = r,
                 onRetest = null,
                 onBack = onBack,
+                onOpenApiKeySetup = onOpenApiKeySetup,
                 showCompanionPlaceholder = true,
             )
         } else {

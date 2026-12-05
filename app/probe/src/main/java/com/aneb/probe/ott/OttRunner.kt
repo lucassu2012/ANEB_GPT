@@ -10,6 +10,8 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import com.aneb.probe.apiprobe.ApiKeyRedactor
+import com.aneb.probe.apiprobe.ApiProbe
 import com.aneb.probe.engine.VideoStreamingEngine
 import com.aneb.probe.engine.VoiceRunner
 import kotlinx.coroutines.CancellationException
@@ -34,9 +36,28 @@ internal class OttRunner internal constructor(
     private val videoEngine: VideoStreamingEngine = VideoStreamingEngine(),
     private val voiceRunner: VoiceRunner = VoiceRunner(),
     private val resultStore: OttResultStore? = null,
+    private val realModelRunner: (suspend (RealModelApiTarget) -> RealModelApiMetrics)? = null,
+    private val logger: (String) -> Unit = { android.util.Log.i("AnebOtt", it) },
 ) {
     constructor(context: Context) : this(
         resultStore = OttResultStore(context.applicationContext),
+        realModelRunner = { target ->
+            val entity = ApiProbe(context.applicationContext).run(target.config) { line ->
+                android.util.Log.i("AnebOtt", line)
+            }
+            OttRealModelApi.metricsFrom(
+                presetId = target.presetId,
+                model = target.config.model,
+                ttftMs = entity.ttftMs,
+                itlMedianMs = entity.itlMedianMs,
+                itlP95Ms = entity.itlP95Ms,
+                tokenEventCount = entity.tokenEventCount,
+                totalMs = entity.totalMs,
+                httpCode = entity.httpCode,
+                outputTokens = entity.outputTokens,
+                error = entity.error,
+            )
+        },
     )
 
     fun runScenario(
@@ -44,6 +65,7 @@ internal class OttRunner internal constructor(
         serverBase: String,
         nodeLabel: String,
         networkContext: NetworkContextSnapshot? = null,
+        realModelTarget: RealModelApiTarget? = null,
     ): Flow<OttLiveProgress> = channelFlow {
         val startedAtMs = System.currentTimeMillis()
         val runId = "ott_${spec.id.lowercase()}_${startedAtMs}"
@@ -220,6 +242,43 @@ internal class OttRunner internal constructor(
             l2Error = e.message ?: e.javaClass.simpleName
         }
 
+        // ── Stage 2.5: L3 可选真实模型 API 实测（仅用户已配对 key 时运行）─────
+        var realModelMetrics: RealModelApiMetrics? = null
+        var realModelNote: String? = null
+        if (spec.category == OttCategory.AI_CHAT) {
+            if (realModelTarget != null && realModelRunner != null) {
+                send(
+                    OttLiveProgress(
+                        scenarioId = spec.id,
+                        app = spec.app,
+                        task = spec.task,
+                        category = spec.category,
+                        stage = OttRunStage.REAL_MODEL_API,
+                        fraction = 0.88f,
+                        statusDetail = "L3 正在实测 ${realModelTarget.displayName} 官方流式接口（max_tokens=128）",
+                        edgeHostResults = edgeSummary.hosts,
+                    ),
+                )
+                realModelMetrics = try {
+                    realModelRunner.invoke(realModelTarget)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val safeMsg = ApiKeyRedactor.redact(
+                        e.message ?: e.javaClass.simpleName,
+                        realModelTarget.config.apiKey,
+                    )
+                    RealModelApiMetrics(
+                        presetId = realModelTarget.presetId,
+                        model = realModelTarget.config.model,
+                        statusNote = safeMsg,
+                    )
+                }
+            } else {
+                realModelNote = OttRealModelApi.unconfiguredNote(spec)
+            }
+        }
+
         // ── Stage 3: 诊断评分 & 原子落盘 ─────────────────────────────────
         send(
             OttLiveProgress(
@@ -241,6 +300,7 @@ internal class OttRunner internal constructor(
             video = videoMetrics,
             voice = voiceMetrics,
             networkContext = networkContext,
+            realModelApi = realModelMetrics,
         )
 
         val finishedAtMs = System.currentTimeMillis()
@@ -263,6 +323,8 @@ internal class OttRunner internal constructor(
             aiChat = aiMetrics,
             video = videoMetrics,
             voice = voiceMetrics,
+            realModelApi = realModelMetrics,
+            realModelApiNote = realModelNote,
             kpis = evaluation.kpis,
             bottlenecks = evaluation.bottlenecks,
             recommendations = evaluation.recommendations,
@@ -270,6 +332,17 @@ internal class OttRunner internal constructor(
             error = l2Error,
         )
         resultStore?.save(result)
+
+        val l3Status = when {
+            realModelMetrics == null -> "skipped"
+            realModelMetrics.ttftMs != null -> "ran"
+            else -> "error"
+        }
+        logger(
+            "OTT_RESULT scenario=${spec.id} score=${evaluation.score?.toInt() ?: "NA"} " +
+                "grade=${evaluation.grade.name} edge_reach=${edgeSummary.reachableCount}/${edgeSummary.totalCount} " +
+                "l2=${if (l2Error == null) "ok" else "error"} l3=$l3Status companion=no",
+        )
 
         send(
             OttLiveProgress(
@@ -291,11 +364,12 @@ internal class OttRunner internal constructor(
         serverBase: String,
         nodeLabel: String,
         networkContext: NetworkContextSnapshot? = null,
+        realModelTargetFor: (OttScenarioCatalog.OttScenarioSpec) -> RealModelApiTarget? = { null },
     ): Flow<OttCheckupProgress> = channelFlow {
         val items = ArrayList<OttCheckupItem>(specs.size)
         for ((idx, spec) in specs.withIndex()) {
             var latestResult: OttScenarioResult? = null
-            runScenario(spec, serverBase, nodeLabel, networkContext).collect { p ->
+            runScenario(spec, serverBase, nodeLabel, networkContext, realModelTargetFor(spec)).collect { p ->
                 if (p.finalResult != null) latestResult = p.finalResult
                 send(
                     OttCheckupProgress(

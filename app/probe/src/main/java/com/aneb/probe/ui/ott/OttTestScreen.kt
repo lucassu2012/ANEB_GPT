@@ -22,6 +22,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
@@ -89,6 +90,7 @@ internal fun OttTestScreen(
     onCancel: () -> Unit,
     onRetest: () -> Unit,
     onBack: () -> Unit,
+    onOpenApiKeySetup: (() -> Unit)? = null,
     @Suppress("UNUSED_PARAMETER") onOpenResultDetail: ((String) -> Unit)? = null,
 ) {
     val host = LocalView.current
@@ -103,6 +105,7 @@ internal fun OttTestScreen(
             result = finalResult,
             onRetest = onRetest,
             onBack = onBack,
+            onOpenApiKeySetup = onOpenApiKeySetup,
             showCompanionPlaceholder = true,
         )
         return
@@ -137,11 +140,12 @@ internal fun OttTestScreen(
                 subtitle = "探测节点：$nodeLabel",
             )
 
-            // 3 步阶段进度卡（固定双行文案槽，避免内容变更引发下方抖动）
+            // 3/4 步阶段进度卡（固定双行文案槽，避免内容变更引发下方抖动）
             AnebGradientCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val activeStage = prog?.stage ?: OttRunStage.EDGE_PROBE
-                    OttStageStepper(activeStage)
+                    val cat = prog?.category ?: spec?.category ?: OttCategory.AI_CHAT
+                    OttStageStepper(activeStage, cat)
                     LinearProgressIndicator(
                         progress = { (prog?.fraction ?: 0.04f).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
@@ -228,16 +232,33 @@ internal fun OttTestScreen(
 }
 
 @Composable
-internal fun OttStageStepper(stage: OttRunStage) {
+internal fun OttStageStepper(
+    stage: OttRunStage,
+    category: OttCategory = OttCategory.SHORT_VIDEO,
+) {
     val colors = AnebTheme.colors
-    val stages = listOf(OttRunStage.EDGE_PROBE, OttRunStage.TRAFFIC_REPLAY, OttRunStage.DIAGNOSIS)
+    val steps: List<Pair<OttRunStage, String>> = if (category == OttCategory.AI_CHAT) {
+        listOf(
+            OttRunStage.EDGE_PROBE to "L1 边缘实测",
+            OttRunStage.TRAFFIC_REPLAY to "L2 流量回放",
+            OttRunStage.REAL_MODEL_API to "L3 真实 API",
+            OttRunStage.DIAGNOSIS to "诊断评分",
+        )
+    } else {
+        listOf(
+            OttRunStage.EDGE_PROBE to OttRunStage.EDGE_PROBE.label,
+            OttRunStage.TRAFFIC_REPLAY to OttRunStage.TRAFFIC_REPLAY.label,
+            OttRunStage.DIAGNOSIS to OttRunStage.DIAGNOSIS.label,
+        )
+    }
     val activeIdx = when (stage) {
         OttRunStage.EDGE_PROBE -> 0
-        OttRunStage.TRAFFIC_REPLAY, OttRunStage.REAL_MODEL_API -> 1
-        OttRunStage.DIAGNOSIS, OttRunStage.COMPLETED -> 2
+        OttRunStage.TRAFFIC_REPLAY -> 1
+        OttRunStage.REAL_MODEL_API -> if (category == OttCategory.AI_CHAT) 2 else 1
+        OttRunStage.DIAGNOSIS, OttRunStage.COMPLETED -> steps.lastIndex
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        stages.forEachIndexed { idx, s ->
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        steps.forEachIndexed { idx, (_, shortLabel) ->
             val current = idx == activeIdx
             val done = idx < activeIdx || stage == OttRunStage.COMPLETED
             val bg = when {
@@ -255,10 +276,16 @@ internal fun OttStageStepper(stage: OttRunStage) {
                     .weight(1f)
                     .clip(RoundedCornerShape(8.dp))
                     .background(bg)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(s.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = fg, maxLines = 1)
+                Text(
+                    shortLabel,
+                    fontSize = if (steps.size == 4) 10.sp else 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = fg,
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -376,6 +403,7 @@ internal fun OttScenarioResultView(
     result: OttScenarioResult,
     onRetest: (() -> Unit)? = null,
     onBack: () -> Unit,
+    onOpenApiKeySetup: (() -> Unit)? = null,
     showCompanionPlaceholder: Boolean = true,
 ) {
     val colors = AnebTheme.colors
@@ -466,6 +494,63 @@ internal fun OttScenarioResultView(
             // 边缘明细表
             AnebSectionTitle("L1 公网边缘实测明细")
             OttEdgeHostTable(result.edge.hosts)
+
+            // L3 真实模型 API（AI_CHAT 专属，可选）
+            if (result.category == OttCategory.AI_CHAT) {
+                AnebSectionTitle("L3 真实模型 API")
+                AnebGradientCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                ClaimScopeLayer.REAL_MODEL_API.badge,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(colors.surfaceMuted)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.ink,
+                            )
+                            Text(ClaimScopeLayer.REAL_MODEL_API.disclosure, fontSize = 11.sp, color = colors.muted)
+                        }
+                        val l3 = result.realModelApi
+                        if (l3 != null) {
+                            Text(
+                                "${l3.presetId} · ${l3.model}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.ink,
+                            )
+                            Text(
+                                "TTFT：${fmtShortMs(l3.ttftMs)} · 速率：${l3.tokensPerSec?.let { String.format(Locale.US, "%.1f tok/s", it) } ?: "—"} · ITL P95：${fmtShortMs(l3.itlP95Ms)}",
+                                fontSize = 12.sp,
+                                color = colors.ink,
+                            )
+                            l3.statusNote?.let { note ->
+                                Text("状态：$note", fontSize = 11.sp, color = colors.muted)
+                            }
+                        } else {
+                            Text(
+                                result.realModelApiNote ?: "未配置与 ${result.app} 匹配的 API Key，L3 真实模型 API 未执行。",
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp,
+                                color = colors.muted,
+                            )
+                            if (onOpenApiKeySetup != null) {
+                                TextButton(
+                                    onClick = onOpenApiKeySetup,
+                                    modifier = Modifier.heightIn(min = 40.dp),
+                                ) {
+                                    Text("去配置 API Key", color = colors.brand)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             // 瓶颈诊断
             if (result.bottlenecks.isNotEmpty()) {

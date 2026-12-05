@@ -95,4 +95,49 @@ class OttDiagnosisTest {
         assertTrue(summary.headline.contains("6 项完成"))
         assertEquals(3, summary.topRecommendations.size)
     }
+
+    @Test
+    fun l3MetricsDoNotAlterScoreAndDiagnoseModelSideQueue() {
+        val spec = OttScenarioCatalog.specFor(HomeAppScenario.DEEPSEEK_TEXT)
+        val goodEdge = EdgeProbeSummary(
+            hosts = spec.edgeHosts.map { EdgeHostResult(it.host, it.role, status = EdgeHostStatus.OK, warmRttP50Ms = 30.0) },
+            reachableCount = 3,
+            totalCount = 3,
+            firstDnsMs = 20.0,
+            tcpMsP50 = 25.0,
+            tlsMsP50 = 35.0,
+            warmRttP50Ms = 30.0,
+            warmJitterMs = 8.0,
+        )
+        val goodAi = AiChatMetrics(
+            roundsCompleted = 3,
+            roundsPlanned = 3,
+            uploadMsMedian = 15.0,
+            uploadMbps = 2.2,
+            networkTtftP50Ms = 220.0,
+            itlMedianMs = 28.0,
+            itlP95Ms = 60.0,
+            stallCount = 0,
+            actualRateTps = 35.0,
+            targetRateTps = 36.0,
+            rateAchievementRatio = 0.97,
+        )
+        val withoutL3 = OttDiagnosis.evaluate(spec, goodEdge, aiChat = goodAi)
+        val slowL3 = RealModelApiMetrics(
+            presetId = "deepseek",
+            model = "deepseek-chat",
+            ttftMs = 3_200.0,
+            tokensPerSec = 24.0,
+            itlP95Ms = 95.0,
+            httpCode = 200,
+            statusNote = "HTTP 200",
+        )
+        val withL3 = OttDiagnosis.evaluate(spec, goodEdge, aiChat = goodAi, realModelApi = slowL3)
+
+        assertEquals(withoutL3.score!!, withL3.score!!, 1e-6)
+        assertEquals(withoutL3.grade, withL3.grade)
+        val l3Rows = withL3.kpis.filter { it.scopeLayer == ClaimScopeLayer.REAL_MODEL_API }
+        assertTrue(l3Rows.any { it.id == "l3_ttft" } && l3Rows.any { it.id == "l3_tps" })
+        assertTrue(withL3.bottlenecks.any { it.kind == OttBottleneckKind.MODEL_SIDE_SLOW })
+    }
 }

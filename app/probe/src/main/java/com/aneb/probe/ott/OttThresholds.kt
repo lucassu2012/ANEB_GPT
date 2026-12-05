@@ -85,6 +85,15 @@ internal object OttThresholds {
     const val VOICE_LOSS_FAIR_PCT = 2.0
     const val VOICE_LOSS_POOR_PCT = 5.0
 
+    // ── L3 真实模型 API 辅助分级门限（不进入 L1+L2 综合评分）────────────────
+    const val L3_TTFT_GOOD_MS = 1_200.0
+    const val L3_TTFT_FAIR_MS = 2_500.0
+    const val L3_TTFT_POOR_MS = 5_000.0
+
+    const val L3_TPS_GOOD = 30.0
+    const val L3_TPS_FAIR = 15.0
+    const val L3_TPS_POOR = 8.0
+
     /**
      * 越低越优的分段线性评分（0..100）：
      * - `<= good`: 85..100

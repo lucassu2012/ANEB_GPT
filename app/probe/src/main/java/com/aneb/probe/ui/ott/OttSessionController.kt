@@ -1,9 +1,11 @@
 package com.aneb.probe.ui.ott
 
 import android.content.Context
+import com.aneb.probe.apiprobe.ApiKeyStore
 import com.aneb.probe.net.ReachabilityProbe
 import com.aneb.probe.ott.OttCheckupProgress
 import com.aneb.probe.ott.OttLiveProgress
+import com.aneb.probe.ott.OttRealModelApi
 import com.aneb.probe.ott.OttRunner
 import com.aneb.probe.ott.OttScenarioCatalog
 import com.aneb.probe.ott.OttScenarioResult
@@ -61,7 +63,11 @@ internal class OttSessionController(
             try {
                 val netCtx = OttRunner.captureNetworkContext(appContext)
                 val targetBase = resolveMeasureBase(serverUrl)
-                runner.runScenario(spec, targetBase, nodeLabel, netCtx).collect { prog ->
+                val l3Target = withContext(Dispatchers.IO) {
+                    val store = ApiKeyStore(appContext)
+                    OttRealModelApi.resolveTarget(spec, store)
+                }
+                runner.runScenario(spec, targetBase, nodeLabel, netCtx, l3Target).collect { prog ->
                     _state.value = _state.value.copy(
                         progress = prog,
                         finalResult = prog.finalResult ?: _state.value.finalResult,
@@ -94,7 +100,19 @@ internal class OttSessionController(
             try {
                 val netCtx = OttRunner.captureNetworkContext(appContext)
                 val targetBase = resolveMeasureBase(serverUrl)
-                runner.runCheckup(OttScenarioCatalog.specs, targetBase, nodeLabel, netCtx).collect { cp ->
+                val l3TargetsById = withContext(Dispatchers.IO) {
+                    val store = ApiKeyStore(appContext)
+                    OttScenarioCatalog.specs.mapNotNull { spec ->
+                        OttRealModelApi.resolveTarget(spec, store)?.let { spec.id to it }
+                    }.toMap()
+                }
+                runner.runCheckup(
+                    specs = OttScenarioCatalog.specs,
+                    serverBase = targetBase,
+                    nodeLabel = nodeLabel,
+                    networkContext = netCtx,
+                    realModelTargetFor = { spec -> l3TargetsById[spec.id] },
+                ).collect { cp ->
                     _state.value = _state.value.copy(
                         checkup = cp,
                         scenarioId = cp.activeProgress?.scenarioId ?: _state.value.scenarioId,

@@ -33,6 +33,7 @@ import com.aneb.probe.ott.OttLiveProgress
 import com.aneb.probe.ott.OttRunStage
 import com.aneb.probe.ott.OttScenarioCatalog
 import com.aneb.probe.ott.OttScenarioResult
+import com.aneb.probe.ott.RealModelApiMetrics
 import com.aneb.probe.ott.VideoStreamMetrics
 import com.aneb.probe.ott.VoiceCallMetrics
 import com.aneb.probe.ui.HomeAppScenario
@@ -202,15 +203,53 @@ class OttScreensUiTest {
                 targetRateTps = 36.0,
                 rateAchievementRatio = 0.61,
             ),
+            realModelApiNote = "未配置与 DeepSeek 匹配的 API Key，L3 真实模型 API 未执行。",
         )
         withScreen(390, 1f, {
-            OttScenarioResultView(result = deepseek, onRetest = {}, onBack = {})
+            OttScenarioResultView(result = deepseek, onRetest = {}, onBack = {}, onOpenApiKeySetup = {})
         }) { view, _ ->
             node(view, "瓶颈归因")
             node(view, "专业建议")
             node(view, "真实 App 陪测（即将开放）")
+            nodeContains(view, "未配置与 DeepSeek 匹配的 API Key")
+            node(view, "去配置 API Key")
             assertNoEmojis(view)
             savePreview(view, "ott-result-deepseek.png")
+        }
+
+        val deepseekL3 = buildResult(
+            scenario = HomeAppScenario.DEEPSEEK_TEXT,
+            edgeWarmRtt = 30.0,
+            ai = AiChatMetrics(
+                roundsCompleted = 3,
+                roundsPlanned = 3,
+                uploadMsMedian = 18.0,
+                uploadMbps = 2.1,
+                networkTtftP50Ms = 210.0,
+                itlMedianMs = 28.0,
+                itlP95Ms = 62.0,
+                stallCount = 0,
+                actualRateTps = 35.0,
+                targetRateTps = 36.0,
+                rateAchievementRatio = 0.97,
+            ),
+            realModelApi = RealModelApiMetrics(
+                presetId = "deepseek",
+                model = "deepseek-chat",
+                ttftMs = 3_100.0,
+                tokensPerSec = 26.5,
+                itlP95Ms = 88.0,
+                httpCode = 200,
+                statusNote = "HTTP 200",
+            ),
+        )
+        withScreen(390, 1f, {
+            OttScenarioResultView(result = deepseekL3, onRetest = {}, onBack = {}, onOpenApiKeySetup = {})
+        }) { view, _ ->
+            node(view, "L3 真实模型 API")
+            node(view, "真实模型首字 TTFT")
+            assertNoEmojis(view)
+            savePreview(view, "ott-result-deepseek-l3.png")
         }
 
         val hongguo = buildResult(
@@ -369,6 +408,8 @@ class OttScreensUiTest {
         ai: AiChatMetrics? = null,
         video: VideoStreamMetrics? = null,
         voice: VoiceCallMetrics? = null,
+        realModelApi: RealModelApiMetrics? = null,
+        realModelApiNote: String? = null,
     ): OttScenarioResult {
         val spec = OttScenarioCatalog.specFor(scenario)
         val edge = EdgeProbeSummary(
@@ -401,7 +442,15 @@ class OttScreensUiTest {
             sharedParentEdge = spec.edgeHosts.any { it.isSharedParentEdge },
         )
         val net = NetworkContextSnapshot(transport = "WIFI", wifiBandLabel = "5 GHz", wifiRssiDbm = -58)
-        val eval = OttDiagnosis.evaluate(spec, edge, aiChat = ai, video = video, voice = voice, networkContext = net)
+        val eval = OttDiagnosis.evaluate(
+            spec,
+            edge,
+            aiChat = ai,
+            video = video,
+            voice = voice,
+            networkContext = net,
+            realModelApi = realModelApi,
+        )
         return OttScenarioResult(
             resultId = "fixture-${spec.id}",
             scenarioId = spec.id,
@@ -421,6 +470,8 @@ class OttScreensUiTest {
             aiChat = ai,
             video = video,
             voice = voice,
+            realModelApi = realModelApi,
+            realModelApiNote = realModelApiNote,
             kpis = eval.kpis,
             bottlenecks = eval.bottlenecks,
             recommendations = eval.recommendations,

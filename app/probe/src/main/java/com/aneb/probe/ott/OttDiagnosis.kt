@@ -32,6 +32,7 @@ internal object OttDiagnosis {
         video: VideoStreamMetrics? = null,
         voice: VoiceCallMetrics? = null,
         networkContext: NetworkContextSnapshot? = null,
+        realModelApi: RealModelApiMetrics? = null,
     ): Evaluation {
         val kpis = ArrayList<OttKpiRow>()
         val edgeScores = ArrayList<Double>()
@@ -118,11 +119,16 @@ internal object OttDiagnosis {
         }
         val grade = OttGrade.fromScore(combinedScore)
 
-        val bottlenecks = detectBottlenecks(spec, edge, aiChat, video, voice, networkContext)
+        val bottlenecks = detectBottlenecks(spec, edge, aiChat, video, voice, networkContext, realModelApi)
             .sortedByDescending { it.severityScore }
 
-        val recommendations = buildRecommendations(spec, grade, bottlenecks, networkContext)
+        val recommendations = buildRecommendations(spec, grade, bottlenecks, networkContext, aiChat, realModelApi)
         val headline = buildHeadline(spec, grade, combinedScore, bottlenecks)
+
+        // L3 真实模型 API 只记 KPI 与跨层洞察，绝不改变 L1+L2 combinedScore
+        if (realModelApi != null) {
+            appendL3Kpis(realModelApi, kpis)
+        }
 
         return Evaluation(
             score = combinedScore,
@@ -270,6 +276,51 @@ internal object OttDiagnosis {
         )
     }
 
+    private fun appendL3Kpis(
+        l3: RealModelApiMetrics,
+        kpis: MutableList<OttKpiRow>,
+    ) {
+        val ttftScore = OttThresholds.scoreLowerBetter(
+            l3.ttftMs,
+            OttThresholds.L3_TTFT_GOOD_MS,
+            OttThresholds.L3_TTFT_FAIR_MS,
+            OttThresholds.L3_TTFT_POOR_MS,
+        )
+        val tpsScore = OttThresholds.scoreHigherBetter(
+            l3.tokensPerSec,
+            OttThresholds.L3_TPS_GOOD,
+            OttThresholds.L3_TPS_FAIR,
+            OttThresholds.L3_TPS_POOR,
+        )
+        kpis += OttKpiRow(
+            id = "l3_ttft",
+            name = "真实模型首字 TTFT",
+            valueText = fmtMs(l3.ttftMs),
+            thresholdText = "<= ${OttThresholds.L3_TTFT_GOOD_MS.toInt()} ms",
+            grade = OttGrade.fromScore(ttftScore),
+            scopeLayer = ClaimScopeLayer.REAL_MODEL_API,
+        )
+        kpis += OttKpiRow(
+            id = "l3_tps",
+            name = "真实模型吐字速率",
+            valueText = l3.tokensPerSec?.let { String.format(Locale.US, "%.1f tok/s", it) } ?: "—",
+            thresholdText = ">= ${OttThresholds.L3_TPS_GOOD.toInt()} tok/s",
+            grade = OttGrade.fromScore(tpsScore),
+            scopeLayer = ClaimScopeLayer.REAL_MODEL_API,
+        )
+        val hasError = l3.statusNote != null && (l3.httpCode == null || l3.httpCode !in 200..299)
+        if (hasError) {
+            kpis += OttKpiRow(
+                id = "l3_status",
+                name = "真实 API 状态",
+                valueText = l3.statusNote ?: "异常",
+                thresholdText = "HTTP 200",
+                grade = OttGrade.POOR,
+                scopeLayer = ClaimScopeLayer.REAL_MODEL_API,
+            )
+        }
+    }
+
     private fun evaluateVoiceKpis(
         voice: VoiceCallMetrics?,
         kpis: MutableList<OttKpiRow>,
@@ -349,6 +400,7 @@ internal object OttDiagnosis {
         video: VideoStreamMetrics?,
         voice: VoiceCallMetrics?,
         net: NetworkContextSnapshot?,
+        realModelApi: RealModelApiMetrics? = null,
     ): List<OttBottleneck> {
         val out = ArrayList<OttBottleneck>()
         val netTail = networkHintSuffix(net)
@@ -426,6 +478,16 @@ internal object OttDiagnosis {
                     adviceText = "SSE 字间到达 P95 为 ${fmtMs(aiChat.itlP95Ms)} 且出现 ${aiChat.stallCount} 次 >500ms 卡顿，表现为“批量蹦字”；排查无线信号边缘丢包或 TCP 重传。$netTail",
                 )
             }
+            val l2Ttft = aiChat.networkTtftP50Ms
+            val l3Ttft = realModelApi?.ttftMs
+            if (l2Ttft != null && l2Ttft <= OttThresholds.AI_TTFT_FAIR_MS && l3Ttft != null && l3Ttft > 2_500.0) {
+                out += OttBottleneck(
+                    kind = OttBottleneckKind.MODEL_SIDE_SLOW,
+                    severityScore = 60,
+                    evidenceText = "网络回放首字 ${l2Ttft.toInt()} ms / 真实模型首字 ${l3Ttft.toInt()} ms",
+                    adviceText = "本地网络回放首字正常，真实模型首字明显更慢，主要耗时在模型服务端排队或推理，非本地网络瓶颈；可错峰使用或选择更轻量模型。",
+                )
+            }
         }
 
         if (video != null) {
@@ -491,19 +553,29 @@ internal object OttDiagnosis {
         grade: OttGrade,
         bottlenecks: List<OttBottleneck>,
         net: NetworkContextSnapshot?,
+        aiChat: AiChatMetrics? = null,
+        realModelApi: RealModelApiMetrics? = null,
     ): List<String> {
-        if (bottlenecks.isEmpty()) {
+        val baseRecs = if (bottlenecks.isEmpty()) {
             val ctxLabel = when {
                 net == null -> "当前链路"
                 net.transport == "WIFI" -> "当前 Wi-Fi（${net.wifiBandLabel ?: "无线"}${net.wifiRssiDbm?.let { " / $it dBm" } ?: ""}）"
                 net.transport == "CELLULAR" -> "当前${net.cellularGenLabel ?: "蜂窝"}链路"
                 else -> "当前 ${net.transport} 链路"
             }
-            return listOf(
+            listOf(
                 "$ctxLabel 完全满足「${spec.app}·${spec.task}」流畅运行门槛（评级：${grade.label}），边缘可达性与业务抖动均处于优秀区间，可正常高画质/低时延使用。",
             )
+        } else {
+            bottlenecks.take(3).map { it.adviceText }.distinct()
         }
-        return bottlenecks.take(3).map { it.adviceText }.distinct()
+        val l2Slow = (aiChat?.networkTtftP50Ms ?: 0.0) > OttThresholds.AI_TTFT_FAIR_MS
+        val l3Slow = (realModelApi?.ttftMs ?: 0.0) > 2_500.0
+        return if (l2Slow && l3Slow) {
+            (baseRecs + "网络回放与真实模型首字同时偏慢，优先排查本地网络（见上方瓶颈）。").distinct()
+        } else {
+            baseRecs
+        }
     }
 
     private fun buildHeadline(
@@ -565,6 +637,7 @@ internal object OttDiagnosis {
                 OttBottleneckKind.STREAM_STALL -> "AI 对话流存在间歇停顿（$count 项），请排查无线边缘丢包或代理隧道转发延时。"
                 OttBottleneckKind.UPLINK_LIMITED -> "上行发送速率或帧节奏抖动影响 $count 项交互体验，避免与大体积上行备份并发。"
                 OttBottleneckKind.CONNECT_TLS_SLOW -> "冷建连握手耗偏大影响 $count 项切屏首字节，减少中途代理跳数可明显改善。"
+                OttBottleneckKind.MODEL_SIDE_SLOW -> "有 $count 项 AI 场景真实模型服务端推理排队偏慢，非本地网络问题。"
             }
         }
         return CheckupSummary(

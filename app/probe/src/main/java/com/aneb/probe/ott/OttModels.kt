@@ -136,6 +136,10 @@ data class RealModelApiMetrics(
     val tokensPerSec: Double? = null,
     val stallCount: Int = 0,
     val statusNote: String? = null,
+    val itlMedianMs: Double? = null,
+    val itlP95Ms: Double? = null,
+    val httpCode: Int? = null,
+    val outputTokens: Int? = null,
 )
 
 @Serializable
@@ -214,6 +218,7 @@ enum class OttBottleneckKind(val title: String) {
     STREAM_STALL("AI 流式吐字停顿"),
     VIDEO_REBUFFERING("视频播中卡顿偏多"),
     VOICE_DELAY_EXCEEDED("语音单向时延或丢帧超标"),
+    MODEL_SIDE_SLOW("模型服务端排队 / 推理偏慢"),
 }
 
 @Serializable
@@ -245,6 +250,7 @@ data class OttScenarioResult(
     val video: VideoStreamMetrics? = null,
     val voice: VoiceCallMetrics? = null,
     val realModelApi: RealModelApiMetrics? = null,
+    val realModelApiNote: String? = null,
     val companion: CompanionPassiveMetrics? = null,
     val kpis: List<OttKpiRow> = emptyList(),
     val bottlenecks: List<OttBottleneck> = emptyList(),
