@@ -66,6 +66,53 @@ class VideoStreamingEngine internal constructor(
         LOW_480P("480p", "480P 省流", "480P", 0.8),
     }
 
+    /**
+     * OTT / 剧场分业务画像配置，默认 [THEATER_DEFAULT] 保持原有剧场参数不变。
+     */
+    enum class VideoAppProfile(
+        val id: String,
+        val label: String,
+        val defaultDurationMs: Long,
+        val fixedSwipeIntervalMs: Long?,
+        val startupBufferMs: Double,
+        val rebufferResumeMs: Double,
+    ) {
+        THEATER_DEFAULT(
+            id = "theater_default",
+            label = "短视频剧场",
+            defaultDurationMs = DEFAULT_DURATION_MS,
+            fixedSwipeIntervalMs = null,
+            startupBufferMs = STARTUP_BUFFER_MS,
+            rebufferResumeMs = REBUFFER_RESUME_MS,
+        ),
+        DOUYIN(
+            id = "douyin",
+            label = "抖音上滑刷视频",
+            defaultDurationMs = 40_000L,
+            fixedSwipeIntervalMs = 6_000L,
+            startupBufferMs = 800.0,
+            rebufferResumeMs = 1_200.0,
+        ),
+        HONGGUO(
+            id = "hongguo",
+            label = "红果短剧选集播放",
+            defaultDurationMs = 45_000L,
+            fixedSwipeIntervalMs = 20_000L,
+            startupBufferMs = 1_200.0,
+            rebufferResumeMs = 1_500.0,
+        ),
+        ;
+
+        fun bitrateMbpsFor(tier: AbrTier): Double = when (this) {
+            HONGGUO -> when (tier) {
+                AbrTier.UHD_1080P60, AbrTier.HD_1080P -> 3.0
+                AbrTier.SD_720P -> 1.8
+                AbrTier.LOW_480P -> 1.0
+            }
+            THEATER_DEFAULT, DOUYIN -> tier.bitrateMbps
+        }
+    }
+
     enum class PlaybackState {
         COLD_START,
         PLAYING,
@@ -118,6 +165,7 @@ class VideoStreamingEngine internal constructor(
         val dominantTier: AbrTier,
         val totalBytes: Long,
         val douyinVerdict: BusinessExperienceEvaluator.Verdict,
+        val stallRatio: Double = 0.0,
     )
 
     /**
@@ -125,6 +173,7 @@ class VideoStreamingEngine internal constructor(
      */
     class AbrBufferStateMachine(
         initialTier: AbrTier = AbrTier.HD_1080P,
+        private val appProfile: VideoAppProfile = VideoAppProfile.THEATER_DEFAULT,
     ) {
         var state: PlaybackState = PlaybackState.COLD_START
             private set
@@ -196,7 +245,7 @@ class VideoStreamingEngine internal constructor(
             // 1) 按当前码率将真实网络到达字节折算为可播放缓冲时长（ms）
             if (deltaBytes > 0L) {
                 val bits = deltaBytes * 8.0
-                val bps = tier.bitrateMbps * 1_000_000.0
+                val bps = appProfile.bitrateMbpsFor(tier) * 1_000_000.0
                 val addedMs = (bits / bps) * 1_000.0
                 bufferMs = (bufferMs + addedMs).coerceAtMost(MAX_BUFFER_MS)
             }
@@ -204,7 +253,7 @@ class VideoStreamingEngine internal constructor(
             // 2) 推进状态机：起播 → 播放消耗 → 饿死重缓冲
             when (state) {
                 PlaybackState.COLD_START -> {
-                    if (bufferMs >= STARTUP_BUFFER_MS) {
+                    if (bufferMs >= appProfile.startupBufferMs) {
                         val ttff = (elapsedMs - chapterStartElapsedMs).coerceAtLeast(1L).toDouble()
                         if (firstFrameMs == null) firstFrameMs = ttff
                         if (swipeCount > 0) {
@@ -220,12 +269,12 @@ class VideoStreamingEngine internal constructor(
                         state = PlaybackState.REBUFFERING
                         stallCount++
                         totalStallMs += deltaTimeMs.toLong()
-                        tier = downgradeTier(tier)
+                        tier = downgradeTier(tier, appProfile)
                     }
                 }
                 PlaybackState.REBUFFERING -> {
                     totalStallMs += deltaTimeMs.toLong()
-                    if (bufferMs >= REBUFFER_RESUME_MS) {
+                    if (bufferMs >= appProfile.rebufferResumeMs) {
                         state = PlaybackState.PLAYING
                     }
                 }
@@ -234,7 +283,7 @@ class VideoStreamingEngine internal constructor(
 
             // 3) 自适应码率阶梯（ABR）：结合实测吞吐与缓冲水位平滑升/降档
             if (liveMbps != null && liveMbps.isFinite()) {
-                tier = chooseTier(current = tier, liveMbps = liveMbps, bufferMs = bufferMs)
+                tier = chooseTier(current = tier, liveMbps = liveMbps, bufferMs = bufferMs, appProfile = appProfile)
             }
             tierTicks[tier] = (tierTicks[tier] ?: 0) + 1
         }
@@ -244,7 +293,23 @@ class VideoStreamingEngine internal constructor(
         fun dominantTier(): AbrTier = tierTicks.maxByOrNull { it.value }?.key ?: tier
 
         companion object {
-            fun chooseTier(current: AbrTier, liveMbps: Double, bufferMs: Double): AbrTier {
+            fun chooseTier(
+                current: AbrTier,
+                liveMbps: Double,
+                bufferMs: Double,
+                appProfile: VideoAppProfile = VideoAppProfile.THEATER_DEFAULT,
+            ): AbrTier {
+                if (appProfile == VideoAppProfile.HONGGUO) {
+                    val desired = when {
+                        liveMbps >= 3.2 && bufferMs >= 1_600.0 -> AbrTier.HD_1080P
+                        else -> AbrTier.SD_720P
+                    }
+                    return when {
+                        desired.ordinal < current.ordinal && bufferMs >= 2_200.0 -> AbrTier.HD_1080P
+                        desired.ordinal > current.ordinal && (bufferMs < 1_800.0 || liveMbps < appProfile.bitrateMbpsFor(current) * 0.85) -> AbrTier.SD_720P
+                        else -> if (current == AbrTier.UHD_1080P60 || current == AbrTier.LOW_480P) desired else current
+                    }
+                }
                 // 缓冲充裕且吞吐高时升档；吞吐跌破当前码率或缓冲低位时果断降档保流畅
                 val desired = when {
                     liveMbps >= 5.2 && bufferMs >= 2_500.0 -> AbrTier.UHD_1080P60
@@ -259,8 +324,14 @@ class VideoStreamingEngine internal constructor(
                 }
             }
 
-            private fun downgradeTier(current: AbrTier): AbrTier =
-                AbrTier.entries[(current.ordinal + 1).coerceAtMost(AbrTier.entries.lastIndex)]
+            private fun downgradeTier(
+                current: AbrTier,
+                appProfile: VideoAppProfile = VideoAppProfile.THEATER_DEFAULT,
+            ): AbrTier = when (appProfile) {
+                VideoAppProfile.HONGGUO -> AbrTier.SD_720P
+                VideoAppProfile.THEATER_DEFAULT, VideoAppProfile.DOUYIN ->
+                    AbrTier.entries[(current.ordinal + 1).coerceAtMost(AbrTier.entries.lastIndex)]
+            }
         }
     }
 
@@ -286,9 +357,14 @@ class VideoStreamingEngine internal constructor(
         autoSwipePreset: AutoSwipePreset = AutoSwipePreset.EVERY_5S,
         durationMs: Long = autoSwipePreset.defaultDurationMs,
         catalogSize: Int = DEFAULT_VIDEO_CATALOG_SIZE,
+        appProfile: VideoAppProfile = VideoAppProfile.THEATER_DEFAULT,
     ): Flow<LiveSnapshot> = channelFlow {
         swipeRequested.set(false)
         setAutoSwipePreset(autoSwipePreset)
+        if (appProfile.fixedSwipeIntervalMs != null) {
+            liveAutoSwipeIntervalMs.set(appProfile.fixedSwipeIntervalMs)
+        }
+        val effectiveDurationMs = if (appProfile == VideoAppProfile.THEATER_DEFAULT) durationMs else appProfile.defaultDurationMs
         val safeCatalogSize = catalogSize.coerceAtLeast(1)
         val base = ReachabilityProbe.deriveE01Pair(serverBase.trim().trimEnd('/'))?.second
             ?: serverBase.trim().trimEnd('/')
@@ -299,7 +375,7 @@ class VideoStreamingEngine internal constructor(
         val rtts = ArrayList<Double>()
 
         val startNs = clock.now()
-        val stateMachine = AbrBufferStateMachine()
+        val stateMachine = AbrBufferStateMachine(appProfile = appProfile)
         val speedHist = ArrayDeque<Double>(48)
         val byteWindow = ArrayDeque<Pair<Long, Long>>(32) // (tsNs, totalBytes)
 
@@ -353,13 +429,13 @@ class VideoStreamingEngine internal constructor(
             while (isActive) {
                 val nowNs = clock.now()
                 val elapsedMs = ((nowNs - startNs) / 1_000_000L).coerceAtLeast(0L)
-                if (elapsedMs >= durationMs) break
+                if (elapsedMs >= effectiveDurationMs) break
 
                 val curIntervalMs = liveAutoSwipeIntervalMs.get().takeIf { it > 0L }
                 if (swipeRequested.compareAndSet(true, false)) {
                     stateMachine.triggerSwipe(elapsedMs, isAuto = false)
                 } else {
-                    stateMachine.maybeAutoSwipe(elapsedMs, curIntervalMs, durationMs)
+                    stateMachine.maybeAutoSwipe(elapsedMs, curIntervalMs, effectiveDurationMs)
                 }
 
                 val curBytes = totalBytes.get()
@@ -405,7 +481,7 @@ class VideoStreamingEngine internal constructor(
                         activeTier = stateMachine.tier,
                         videoChapterIndex = stateMachine.swipeCount % safeCatalogSize,
                         elapsedMs = elapsedMs,
-                        plannedDurationMs = durationMs,
+                        plannedDurationMs = effectiveDurationMs,
                         liveMbps = liveMbps,
                         avgMbps = avgMbps,
                         rttMs = rttMed,
@@ -418,7 +494,7 @@ class VideoStreamingEngine internal constructor(
                         swipeCount = stateMachine.swipeCount,
                         autoSwipeCount = stateMachine.autoSwipeCount,
                         autoSwipeIntervalMs = curIntervalMs,
-                        nextAutoSwipeInMs = stateMachine.nextAutoSwipeInMs(elapsedMs, curIntervalMs, durationMs),
+                        nextAutoSwipeInMs = stateMachine.nextAutoSwipeInMs(elapsedMs, curIntervalMs, effectiveDurationMs),
                         lastSwipeWasAuto = stateMachine.lastSwipeWasAuto,
                         stallCount = stateMachine.stallCount,
                         totalStallMs = stateMachine.totalStallMs,
@@ -446,6 +522,7 @@ class VideoStreamingEngine internal constructor(
             rttMs = finalRttP50,
             lossRate = finalLoss,
         )
+        val stallRatio = (stateMachine.totalStallMs.toDouble() / finalElapsedMs.coerceAtLeast(1L)).coerceIn(0.0, 1.0)
         val summary = VideoStreamSummary(
             avgMbps = finalAvgMbps,
             peakMbps = peakMbps,
@@ -462,14 +539,15 @@ class VideoStreamingEngine internal constructor(
             dominantTier = stateMachine.dominantTier(),
             totalBytes = finalBytes,
             douyinVerdict = verdict,
+            stallRatio = stallRatio,
         )
         send(
             LiveSnapshot(
                 state = PlaybackState.COMPLETED,
                 activeTier = summary.dominantTier,
                 videoChapterIndex = stateMachine.swipeCount % safeCatalogSize,
-                elapsedMs = durationMs,
-                plannedDurationMs = durationMs,
+                elapsedMs = effectiveDurationMs,
+                plannedDurationMs = effectiveDurationMs,
                 liveMbps = finalAvgMbps,
                 avgMbps = finalAvgMbps,
                 rttMs = finalRttP50,
