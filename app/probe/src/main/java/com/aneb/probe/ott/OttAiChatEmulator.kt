@@ -8,12 +8,15 @@ import com.aneb.probe.net.SseStreamResult
 import com.aneb.probe.net.TokenEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 
 /**
@@ -60,13 +63,14 @@ internal class OttAiChatEmulator internal constructor(
         val liveItlWave = ArrayDeque<Double>(48)
 
         for (roundIdx in 0 until spec.rounds) {
+            val partialSnapshot = if (outcomes.isEmpty()) null else aggregateOutcomes(spec, outcomes.toList())
             send(
                 LiveProgress(
                     roundIndex = roundIdx,
                     roundsPlanned = spec.rounds,
                     phaseLabel = "第 ${roundIdx + 1}/${spec.rounds} 轮：上行发送提问 (${spec.promptBytesPerRound / 1024} KB)",
                     recentLiveItlMs = synchronized(waveLock) { liveItlWave.toList() },
-                    partialMetrics = if (outcomes.isEmpty()) null else aggregateOutcomes(spec, outcomes),
+                    partialMetrics = partialSnapshot,
                 ),
             )
 
@@ -102,7 +106,7 @@ internal class OttAiChatEmulator internal constructor(
                             roundsPlanned = spec.rounds,
                             phaseLabel = "第 ${roundIdx + 1}/${spec.rounds} 轮：流式生成回应 (@${spec.rateTps.toInt()} tok/s)",
                             recentLiveItlMs = snap,
-                            partialMetrics = if (outcomes.isEmpty()) null else aggregateOutcomes(spec, outcomes),
+                            partialMetrics = partialSnapshot,
                         ),
                     )
                     delay(120L)
@@ -127,7 +131,6 @@ internal class OttAiChatEmulator internal constructor(
                     prevArrivalNs = arrivalNs
                 }
             } catch (e: CancellationException) {
-                tickerJob.cancel()
                 throw e
             } catch (e: Exception) {
                 AnebClient.StreamResult(
@@ -142,7 +145,9 @@ internal class OttAiChatEmulator internal constructor(
                     truncatedEarly = true,
                 )
             } finally {
-                tickerJob.cancel()
+                withContext(NonCancellable) {
+                    tickerJob.cancelAndJoin()
+                }
             }
 
             outcomes += RoundOutcome(

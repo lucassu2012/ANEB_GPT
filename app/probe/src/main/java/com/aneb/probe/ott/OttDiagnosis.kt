@@ -114,8 +114,7 @@ internal object OttDiagnosis {
             edge.reachableCount == 0 -> 15.0 // 边缘全部不可达直接落入较差档
             edgeAvg != null && l2Avg != null -> (edgeAvg * 0.30 + l2Avg * 0.70).coerceIn(0.0, 100.0)
             l2Avg != null -> l2Avg
-            edgeAvg != null -> edgeAvg
-            else -> null
+            else -> null // R-10：L2 未产出有效指标时绝不以 L1 单项替代完整体验分
         }
         val grade = OttGrade.fromScore(combinedScore)
 
@@ -556,18 +555,22 @@ internal object OttDiagnosis {
         aiChat: AiChatMetrics? = null,
         realModelApi: RealModelApiMetrics? = null,
     ): List<String> {
-        val baseRecs = if (bottlenecks.isEmpty()) {
-            val ctxLabel = when {
-                net == null -> "当前链路"
-                net.transport == "WIFI" -> "当前 Wi-Fi（${net.wifiBandLabel ?: "无线"}${net.wifiRssiDbm?.let { " / $it dBm" } ?: ""}）"
-                net.transport == "CELLULAR" -> "当前${net.cellularGenLabel ?: "蜂窝"}链路"
-                else -> "当前 ${net.transport} 链路"
-            }
-            listOf(
-                "$ctxLabel 完全满足「${spec.app}·${spec.task}」流畅运行门槛（评级：${grade.label}），边缘可达性与业务抖动均处于优秀区间，可正常高画质/低时延使用。",
+        val baseRecs = when {
+            bottlenecks.isEmpty() && grade == OttGrade.NA -> listOf(
+                "L1 公网边缘可达，但 L2 业务回放未产出有效指标，暂无完整体验评级；请检查探测节点连通性后重新测试。",
             )
-        } else {
-            bottlenecks.take(3).map { it.adviceText }.distinct()
+            bottlenecks.isEmpty() -> {
+                val ctxLabel = when {
+                    net == null -> "当前链路"
+                    net.transport == "WIFI" -> "当前 Wi-Fi（${net.wifiBandLabel ?: "无线"}${net.wifiRssiDbm?.let { " / $it dBm" } ?: ""}）"
+                    net.transport == "CELLULAR" -> "当前${net.cellularGenLabel ?: "蜂窝"}链路"
+                    else -> "当前 ${net.transport} 链路"
+                }
+                listOf(
+                    "$ctxLabel 完全满足「${spec.app}·${spec.task}」流畅运行门槛（评级：${grade.label}），边缘可达性与业务抖动均处于优秀区间，可正常高画质/低时延使用。",
+                )
+            }
+            else -> bottlenecks.take(3).map { it.adviceText }.distinct()
         }
         val l2Slow = (aiChat?.networkTtftP50Ms ?: 0.0) > OttThresholds.AI_TTFT_FAIR_MS
         val l3Slow = (realModelApi?.ttftMs ?: 0.0) > 2_500.0
@@ -584,8 +587,15 @@ internal object OttDiagnosis {
         score: Double?,
         bottlenecks: List<OttBottleneck>,
     ): String {
-        val scoreStr = score?.let { "${it.toInt()} 分" } ?: "未完成"
         val top = bottlenecks.firstOrNull()
+        if (score == null) {
+            return if (top == null) {
+                "${spec.app}·${spec.task} L2 回放未完成（暂无综合评分）"
+            } else {
+                "${spec.app}·${spec.task} L2 回放未完成 · 首要瓶颈：${top.kind.title}"
+            }
+        }
+        val scoreStr = "${score.toInt()} 分"
         return if (top == null) {
             "${spec.app}·${spec.task} 表现${grade.label}（$scoreStr），链路稳定"
         } else {

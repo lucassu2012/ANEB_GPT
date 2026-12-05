@@ -140,4 +140,24 @@ class OttDiagnosisTest {
         assertTrue(l3Rows.any { it.id == "l3_ttft" } && l3Rows.any { it.id == "l3_tps" })
         assertTrue(withL3.bottlenecks.any { it.kind == OttBottleneckKind.MODEL_SIDE_SLOW })
     }
+
+    @Test
+    fun missingL2YieldsNaGradeAndNoScore() {
+        val spec = OttScenarioCatalog.specFor(HomeAppScenario.DEEPSEEK_TEXT)
+        val okEdge = EdgeProbeSummary(
+            hosts = spec.edgeHosts.map { EdgeHostResult(it.host, it.role, status = EdgeHostStatus.OK, warmRttP50Ms = 30.0) },
+            reachableCount = 3,
+            totalCount = 3,
+            firstDnsMs = 20.0,
+            tcpMsP50 = 25.0,
+            tlsMsP50 = 35.0,
+            warmRttP50Ms = 30.0,
+            warmJitterMs = 8.0,
+        )
+        val eval = OttDiagnosis.evaluate(spec, okEdge, aiChat = null)
+        assertNull(eval.score)
+        assertEquals(OttGrade.NA, eval.grade)
+        assertTrue(eval.headline.contains("L2 回放未完成"))
+        assertTrue(eval.recommendations.none { it.contains("完全满足") })
+    }
 }
