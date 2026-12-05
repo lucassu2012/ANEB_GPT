@@ -20,6 +20,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import com.aneb.probe.ott.AiChatMetrics
+import com.aneb.probe.ott.CompanionPassiveMetrics
+import com.aneb.probe.ott.CompanionSamplePoint
 import com.aneb.probe.ott.EdgeHostResult
 import com.aneb.probe.ott.EdgeHostStatus
 import com.aneb.probe.ott.EdgeProbeSummary
@@ -27,6 +29,7 @@ import com.aneb.probe.ott.NetworkContextSnapshot
 import com.aneb.probe.ott.OttCategory
 import com.aneb.probe.ott.OttCheckupItem
 import com.aneb.probe.ott.OttCheckupProgress
+import com.aneb.probe.ott.OttCompanionSession
 import com.aneb.probe.ott.OttDiagnosis
 import com.aneb.probe.ott.OttGrade
 import com.aneb.probe.ott.OttLiveProgress
@@ -210,7 +213,7 @@ class OttScreensUiTest {
         }) { view, _ ->
             node(view, "瓶颈归因")
             node(view, "专业建议")
-            node(view, "真实 App 陪测（即将开放）")
+            node(view, "打开 DeepSeek 开始陪测")
             nodeContains(view, "未配置与 DeepSeek 匹配的 API Key")
             node(view, "去配置 API Key")
             assertNoEmojis(view)
@@ -402,6 +405,84 @@ class OttScreensUiTest {
         }
     }
 
+    @Test
+    fun companionStatesAndResultsRenderCorrectly() {
+        val douyinWithComp = buildResult(
+            scenario = HomeAppScenario.DOUYIN_SWIPE,
+            edgeWarmRtt = 28.0,
+            video = VideoStreamMetrics(
+                avgMbps = 5.4,
+                firstFrameMs = 640.0,
+                dominantTierLabel = "1080P",
+                targetBitrateMbps = 2.5,
+            ),
+            companion = CompanionPassiveMetrics(
+                packageName = "com.ss.android.ugc.aweme",
+                durationSec = 60,
+                rxMbpsP50 = 6.2,
+                rxMbpsP95 = 11.4,
+                txMbpsP50 = 0.45,
+                edgeRttP50Ms = 26.0,
+                edgeRttP95Ms = 42.0,
+                edgeJitterMs = 4.5,
+                stallRiskHeadline = "陪测期间整机下行与公网边缘响应平稳",
+                advice = "整机下行 P50 6.20 Mbps 高于目标 2.5 Mbps。 整机全部进程流量合计（含后台），非该 App 专属",
+                samples = listOf(
+                    CompanionSamplePoint(1, rxMbps = 5.2, txMbps = 0.3, edgeTcpRttMs = 25.0),
+                    CompanionSamplePoint(2, rxMbps = 7.4, txMbps = 0.5, edgeTcpRttMs = null),
+                    CompanionSamplePoint(3, rxMbps = 6.2, txMbps = 0.4, edgeTcpRttMs = 28.0),
+                ),
+            ),
+        )
+        withScreen(390, 1f, {
+            OttScenarioResultView(result = douyinWithComp, onRetest = {}, onBack = {}, onStartCompanion = {})
+        }) { view, _ ->
+            node(view, "陪测采样")
+            nodeContains(view, "整机全部进程流量合计")
+            val chartHeight = tagNode(view, "ott_companion_chart_box").size.height
+            assertTrue(chartHeight > 0)
+            assertNoEmojis(view)
+            savePreview(view, "ott-result-companion.png")
+        }
+
+        val hongguoUninstalled = buildResult(
+            scenario = HomeAppScenario.HONGGUO_PLAY,
+            edgeWarmRtt = 33.0,
+            video = VideoStreamMetrics(avgMbps = 4.2, firstFrameMs = 800.0, dominantTierLabel = "1080P", targetBitrateMbps = 1.8),
+        )
+        withScreen(390, 1f, {
+            OttScenarioResultView(
+                result = hongguoUninstalled,
+                onBack = {},
+                isAppInstalled = { false },
+            )
+        }) { view, _ ->
+            node(view, "未安装 红果短剧")
+            assertNoEmojis(view)
+        }
+
+        val runningSession = OttCompanionSession.Running(
+            resultId = douyinWithComp.resultId,
+            app = "抖音",
+            elapsedSec = 18,
+            durationSec = 60,
+            lastRxMbps = 6.5,
+            lastRttMs = 27.0,
+        )
+        withScreen(390, 1f, {
+            OttScenarioResultView(
+                result = douyinWithComp,
+                onBack = {},
+                companionSession = runningSession,
+                onStopCompanion = {},
+            )
+        }) { view, _ ->
+            nodeContains(view, "陪测采样中")
+            node(view, "结束陪测")
+            assertNoEmojis(view)
+        }
+    }
+
     private fun buildResult(
         scenario: HomeAppScenario,
         edgeWarmRtt: Double,
@@ -410,6 +491,7 @@ class OttScreensUiTest {
         voice: VoiceCallMetrics? = null,
         realModelApi: RealModelApiMetrics? = null,
         realModelApiNote: String? = null,
+        companion: CompanionPassiveMetrics? = null,
     ): OttScenarioResult {
         val spec = OttScenarioCatalog.specFor(scenario)
         val edge = EdgeProbeSummary(
@@ -472,6 +554,7 @@ class OttScreensUiTest {
             voice = voice,
             realModelApi = realModelApi,
             realModelApiNote = realModelApiNote,
+            companion = companion,
             kpis = eval.kpis,
             bottlenecks = eval.bottlenecks,
             recommendations = eval.recommendations,

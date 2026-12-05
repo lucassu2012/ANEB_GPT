@@ -3,6 +3,7 @@ package com.aneb.probe.ui.ott
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,11 +26,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +44,7 @@ import com.aneb.probe.ott.EdgeHostResult
 import com.aneb.probe.ott.EdgeHostStatus
 import com.aneb.probe.ott.NetworkContextSnapshot
 import com.aneb.probe.ott.OttCategory
+import com.aneb.probe.ott.OttCompanionSession
 import com.aneb.probe.ott.OttGrade
 import com.aneb.probe.ott.OttLiveProgress
 import com.aneb.probe.ott.OttRunStage
@@ -91,6 +98,10 @@ internal fun OttTestScreen(
     onRetest: () -> Unit,
     onBack: () -> Unit,
     onOpenApiKeySetup: (() -> Unit)? = null,
+    companionSession: OttCompanionSession? = null,
+    onStartCompanion: ((OttScenarioResult, Int) -> Unit)? = null,
+    onStopCompanion: (() -> Unit)? = null,
+    isAppInstalled: (String) -> Boolean = { true },
     @Suppress("UNUSED_PARAMETER") onOpenResultDetail: ((String) -> Unit)? = null,
 ) {
     val host = LocalView.current
@@ -106,7 +117,10 @@ internal fun OttTestScreen(
             onRetest = onRetest,
             onBack = onBack,
             onOpenApiKeySetup = onOpenApiKeySetup,
-            showCompanionPlaceholder = true,
+            companionSession = companionSession,
+            onStartCompanion = onStartCompanion?.let { start -> { sec -> start(finalResult, sec) } },
+            onStopCompanion = onStopCompanion,
+            isAppInstalled = isAppInstalled,
         )
         return
     }
@@ -404,7 +418,10 @@ internal fun OttScenarioResultView(
     onRetest: (() -> Unit)? = null,
     onBack: () -> Unit,
     onOpenApiKeySetup: (() -> Unit)? = null,
-    showCompanionPlaceholder: Boolean = true,
+    companionSession: OttCompanionSession? = null,
+    onStartCompanion: ((durationSec: Int) -> Unit)? = null,
+    onStopCompanion: (() -> Unit)? = null,
+    isAppInstalled: (String) -> Boolean = { true },
 ) {
     val colors = AnebTheme.colors
     Column(
@@ -579,19 +596,19 @@ internal fun OttScenarioResultView(
             }
 
             Text(result.disclaimer, fontSize = 11.sp, lineHeight = 16.sp, color = colors.muted)
+
+            // 真实 App 陪测引导区 + 已落盘陪测采样展示
+            OttCompanionResultSection(
+                result = result,
+                companionSession = companionSession,
+                onStartCompanion = onStartCompanion,
+                onStopCompanion = onStopCompanion,
+                isAppInstalled = isAppInstalled,
+            )
             Spacer(Modifier.height(8.dp))
         }
 
         Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (showCompanionPlaceholder) {
-                OutlinedButton(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                ) {
-                    Text("真实 App 陪测（即将开放）", fontSize = 12.sp, color = colors.muted)
-                }
-            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
                     onClick = onBack,
@@ -612,6 +629,143 @@ internal fun OttScenarioResultView(
         }
     }
 }
+
+@Composable
+private fun OttCompanionResultSection(
+    result: OttScenarioResult,
+    companionSession: OttCompanionSession?,
+    onStartCompanion: ((durationSec: Int) -> Unit)?,
+    onStopCompanion: (() -> Unit)?,
+    isAppInstalled: (String) -> Boolean,
+) {
+    val colors = AnebTheme.colors
+    var selectedDurationSec by remember(result.resultId) { mutableIntStateOf(60) }
+    val spec = remember(result.scenarioId) { OttScenarioCatalog.specForId(result.scenarioId) }
+    val installed = spec?.let { isAppInstalled(it.packageName) } ?: true
+    val runningThis = (companionSession as? OttCompanionSession.Running)?.takeIf { it.resultId == result.resultId }
+
+    AnebSectionTitle("真实 App 陪测")
+    AnebGradientCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(ClaimScopeLayer.COMPANION_PASSIVE.disclosure, fontSize = 11.sp, lineHeight = 16.sp, color = colors.muted)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(30, 60, 120).forEach { sec ->
+                    val chosen = selectedDurationSec == sec
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (chosen) colors.brand.copy(alpha = 0.16f) else colors.surfaceMuted)
+                            .clickable(enabled = runningThis == null, role = Role.RadioButton) { selectedDurationSec = sec }
+                            .heightIn(min = 38.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "$sec 秒",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (chosen) colors.brand else colors.ink,
+                        )
+                    }
+                }
+            }
+            when {
+                runningThis != null -> {
+                    Text(
+                        "陪测采样中 · 已采 ${runningThis.elapsedSec}/${runningThis.durationSec} 秒 · " +
+                            "整机下行 ${runningThis.lastRxMbps?.let { String.format(Locale.US, "%.2f Mbps", it) } ?: "—"} · " +
+                            "边缘 RTT ${runningThis.lastRttMs?.let { String.format(Locale.US, "%.1f ms", it) } ?: "—"}",
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = colors.brand,
+                    )
+                    OutlinedButton(
+                        onClick = { onStopCompanion?.invoke() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                        border = BorderStroke(1.dp, colors.poor),
+                    ) {
+                        Text("结束陪测", color = colors.poor)
+                    }
+                }
+                !installed -> {
+                    OutlinedButton(
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                    ) {
+                        Text("未安装 ${result.app}", color = colors.muted)
+                    }
+                }
+                else -> {
+                    Button(
+                        onClick = { onStartCompanion?.invoke(selectedDurationSec) },
+                        enabled = onStartCompanion != null && companionSession !is OttCompanionSession.Running,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.brand),
+                    ) {
+                        Text("打开 ${result.app} 开始陪测")
+                    }
+                }
+            }
+        }
+    }
+
+    val comp = result.companion
+    if (comp != null) {
+        AnebSectionTitle("陪测采样")
+        AnebGradientCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        ClaimScopeLayer.COMPANION_PASSIVE.badge,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(colors.surfaceMuted)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.ink,
+                    )
+                    Text(ClaimScopeLayer.COMPANION_PASSIVE.disclosure, fontSize = 11.sp, color = colors.muted)
+                }
+                Text(comp.stallRiskHeadline, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
+                Text(
+                    "整机下行 P50/P95：${fmtMbpsShort(comp.rxMbpsP50)} / ${fmtMbpsShort(comp.rxMbpsP95)} · " +
+                        "上行 P50：${fmtMbpsShort(comp.txMbpsP50)}",
+                    fontSize = 11.sp,
+                    color = colors.ink,
+                )
+                Text(
+                    "边缘 TCP RTT P50/P95：${fmtShortMs(comp.edgeRttP50Ms)} / ${fmtShortMs(comp.edgeRttP95Ms)} · " +
+                        "抖动：${fmtShortMs(comp.edgeJitterMs)}",
+                    fontSize = 11.sp,
+                    color = colors.ink,
+                )
+                Text(comp.advice, fontSize = 12.sp, lineHeight = 18.sp, color = colors.muted)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(150.dp)
+                        .testTag("ott_companion_chart_box")
+                        .padding(top = 4.dp),
+                ) {
+                    ActualSampleChart(
+                        bars = comp.samples.mapNotNull { it.rxMbps },
+                        line = comp.samples.mapNotNull { it.edgeTcpRttMs },
+                        barsLabel = "整机下行 Mbps",
+                        lineLabel = "边缘 TCP RTT ms",
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun fmtMbpsShort(mbps: Double?): String =
+    if (mbps == null || !mbps.isFinite()) "—" else String.format(Locale.US, "%.2f Mbps", mbps)
 
 private fun fmtShortMs(ms: Double?): String =
     if (ms == null || !ms.isFinite()) "—" else String.format(Locale.US, "%.0f ms", ms)

@@ -61,6 +61,8 @@ import com.aneb.probe.data.TestRun
 import com.aneb.probe.data.VoiceResultEntity
 import com.aneb.probe.data.VoiceResultRepository
 import com.aneb.probe.engine.AbRunner
+import com.aneb.probe.ott.OttCompanionService
+import com.aneb.probe.ott.OttCompanionSession
 import com.aneb.probe.ott.OttResultStore
 import com.aneb.probe.ott.OttRunner
 import com.aneb.probe.ott.OttScenarioCatalog
@@ -434,6 +436,7 @@ class MainActivity : ComponentActivity() {
                         OttSessionController(lifecycleScope, OttRunner(applicationContext), applicationContext)
                     }
                     val ottState by ottController.state.collectAsStateWithLifecycle()
+                    val companionSession by OttCompanionService.session.collectAsStateWithLifecycle()
                     if (ottState.running) {
                         DisposableEffect(Unit) {
                             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -444,7 +447,11 @@ class MainActivity : ComponentActivity() {
                     }
                     val voiceActive = voiceRunning || voiceContRunning
                     val auxiliaryRunning = specialRunSession is SpecialRunSession.Running
-                    val nonPrototypeRunning = runSession is ProbeRunSession.Running || auxiliaryRunning || voiceActive || ottState.running
+                    val nonPrototypeRunning = runSession is ProbeRunSession.Running ||
+                        auxiliaryRunning ||
+                        voiceActive ||
+                        ottState.running ||
+                        companionSession is OttCompanionSession.Running
                     val prototypePresentation = remember(
                         prototypeCampaignSession,
                         prototypeCampaignProgress,
@@ -551,6 +558,24 @@ class MainActivity : ComponentActivity() {
                         screen = Screen.OttCheckup
                     }
 
+                    fun startCompanionSampling(result: OttScenarioResult, durationSec: Int) {
+                        if (running) return
+                        val pkg = OttScenarioCatalog.specForId(result.scenarioId)?.packageName ?: return
+                        val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+                        if (launchIntent == null) {
+                            homeNotice = "未安装 ${result.app}（$pkg），无法拉起陪测。"
+                            return
+                        }
+                        OttCompanionService.start(
+                            context = applicationContext,
+                            resultId = result.resultId,
+                            scenarioId = result.scenarioId,
+                            durationSec = durationSec,
+                        )
+                        screen = Screen.OttResult(result.resultId, fromHistory = false)
+                        startActivity(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+
                     fun checkPrototypeNode() {
                         if (prototypeNodeChecking) return
                         prototypeNodeChecking = true
@@ -585,7 +610,8 @@ class MainActivity : ComponentActivity() {
                             ProbeRunService.session.value is ProbeRunSession.Running ||
                                 ProbeSpecialRunService.session.value is SpecialRunSession.Running ||
                                 voiceActive ||
-                                ottController.state.value.running,
+                                ottController.state.value.running ||
+                                OttCompanionService.session.value is OttCompanionSession.Running,
                         session = PrototypeCampaignService.session.value,
                     )
 
@@ -1264,7 +1290,8 @@ class MainActivity : ComponentActivity() {
                                     otherRunActive = (runSession is ProbeRunSession.Running) ||
                                         auxiliaryRunning ||
                                         prototypePresentation.quickRunning ||
-                                        ottState.running,
+                                        ottState.running ||
+                                        companionSession is OttCompanionSession.Running,
                                     fellBackToPacedProxy = voiceFellBack,
                                     statusNotice = voiceStatusNotice,
                                     historyVersion = voiceHistoryVersion,
@@ -1299,6 +1326,10 @@ class MainActivity : ComponentActivity() {
                                         screen = Screen.Home
                                     },
                                     onOpenApiKeySetup = { screen = Screen.ApiProbe },
+                                    companionSession = companionSession,
+                                    onStartCompanion = ::startCompanionSampling,
+                                    onStopCompanion = { OttCompanionService.stop(applicationContext) },
+                                    isAppInstalled = { pkg -> packageManager.getLaunchIntentForPackage(pkg) != null },
                                     onOpenResultDetail = { id -> screen = Screen.OttResult(id, fromHistory = false) },
                                 )
                                 is Screen.OttCheckup -> OttCheckupScreen(
@@ -1325,6 +1356,10 @@ class MainActivity : ComponentActivity() {
                                 )
                                 is Screen.OttResult -> OttResultRoute(
                                     resultId = s.resultId,
+                                    companionSession = companionSession,
+                                    onStartCompanion = ::startCompanionSampling,
+                                    onStopCompanion = { OttCompanionService.stop(applicationContext) },
+                                    isAppInstalled = { pkg -> packageManager.getLaunchIntentForPackage(pkg) != null },
                                     onOpenApiKeySetup = { screen = Screen.ApiProbe },
                                     onBack = {
                                         screen = when {
@@ -1822,10 +1857,14 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun OttResultRoute(
         resultId: String,
+        companionSession: OttCompanionSession,
+        onStartCompanion: (OttScenarioResult, Int) -> Unit,
+        onStopCompanion: () -> Unit,
+        isAppInstalled: (String) -> Boolean,
         onOpenApiKeySetup: () -> Unit,
         onBack: () -> Unit,
     ) {
-        val loaded by produceState<OttScenarioResult?>(initialValue = null, resultId) {
+        val loaded by produceState<OttScenarioResult?>(initialValue = null, resultId, companionSession) {
             value = withContext(Dispatchers.IO) {
                 runCatching { OttResultStore(applicationContext).getById(resultId) }.getOrNull()
             }
@@ -1837,7 +1876,10 @@ class MainActivity : ComponentActivity() {
                 onRetest = null,
                 onBack = onBack,
                 onOpenApiKeySetup = onOpenApiKeySetup,
-                showCompanionPlaceholder = true,
+                companionSession = companionSession,
+                onStartCompanion = { sec -> onStartCompanion(r, sec) },
+                onStopCompanion = onStopCompanion,
+                isAppInstalled = isAppInstalled,
             )
         } else {
             androidx.compose.foundation.layout.Column(
